@@ -30,7 +30,8 @@ use MyInvoice\Repository\TaxConstantsRepository;
  *   - přepočet na CZK kurzem faktury
  *   - RC samovyměření (jen přijaté): když pii.total_vat=0 a (reverse_charge flag NEBO
  *     is_reverse_charge kódu) → daň = základ × sazba/100; má-li řádek sazbu 0 %
- *     (import z cizího dokladu), použije se sazba klasifikačního kódu (issue #116)
+ *     (import z cizího dokladu), použije se sazba klasifikačního kódu (issue #116);
+ *     základ i daň se dorovnají na úroveň dokladu × sazby (reconcileRcSelfAssessment)
  *
  * Vrací per-(faktura, řádek) řádky; jednotlivé reporty si je projektují:
  *   - DPHDP3 / Kniha DPH: group by dphdp3_line
@@ -42,7 +43,8 @@ use MyInvoice\Repository\TaxConstantsRepository;
  *   counterparty_name:string, counterparty_dic:?string, country_iso2:?string,
  *   code:?string, dphdp3_line:?string, dphdp3_line_secondary:?string, kh_section:?string,
  *   is_reverse_charge:bool, code_estimated:bool, vat_deduction_partial:bool, vat_rate:float, base_czk:float, vat_czk:float,
- *   total_with_vat_czk:float, is_fixed_asset:bool, exchange_rate:float, exchange_rate_missing:bool
+ *   total_with_vat_czk:float, is_fixed_asset:bool, exchange_rate:float, exchange_rate_missing:bool,
+ *   rc_self_assess:bool, base_foreign:float, deduction_ratio:float
  * }
  */
 final class VatLedgerService
@@ -66,6 +68,64 @@ final class VatLedgerService
         }
         foreach ($this->fetchPurchases($supplierId, $start, $end, $includeDrafts) as $r) {
             $rows[] = $this->normalize($r, 'purchase', $map, $bucket);
+        }
+        return self::reconcileRcSelfAssessment($rows);
+    }
+
+    /**
+     * RC samovyměření se počítá z CELKOVÉHO základu dokladu v dané sazbě, ne po položkách.
+     *
+     * normalize() pracuje po položkách dokladu: každou přepočte kurzem a z ní spočte daň.
+     * Součet takto zaokrouhlených položek se ale může od daně dokladu lišit o haléře —
+     * např. 50 + 1,70 + 15 EUR × 24,385 dá po položkách 256,04 + 8,70 + 76,81 = 341,55 Kč,
+     * kdežto daň dokladu je 1 626,48 × 21 % = 341,56 Kč. § 37 písm. a) ZDPH (ve spojení
+     * s § 24/§ 40 odst. 3 — „plátce je povinen si sám daň vypočítat") počítá daň jako
+     * součin základu a sazby a § 146 odst. 3 daňového řádu zakazuje postupné zaokrouhlování
+     * ve dvou a více stupních. Proto: základ dokladu = round(Σ cizoměnový základ × kurz),
+     * daň = round(základ × sazba) a rozdíl proti součtu položek se dorovná na poslední
+     * položku skupiny (doklad × sazba × kód × řádek přiznání). Součty skupiny tak odpovídají
+     * dokladu, přitom konzumenti (KH A.2/B.1, DPHDP3, Kniha DPH) dál pracují s řádky.
+     *
+     * @param list<array<string,mixed>> $rows
+     * @return list<array<string,mixed>>
+     */
+    private static function reconcileRcSelfAssessment(array $rows): array
+    {
+        $groups = [];
+        foreach ($rows as $i => $r) {
+            if (empty($r['rc_self_assess'])) {
+                continue;
+            }
+            $key = $r['invoice_id'] . '|' . $r['vat_rate'] . '|' . ($r['code'] ?? '') . '|' . ($r['dphdp3_line'] ?? '');
+            $groups[$key][] = $i;
+        }
+        foreach ($groups as $idx) {
+            $first = $rows[$idx[0]];
+            $rate = (float) $first['exchange_rate'];
+            $vatRate = (float) $first['vat_rate'];
+            $ratio = (float) $first['deduction_ratio'];
+            $partial = !empty($first['vat_deduction_partial']);
+
+            $foreign = 0.0;
+            $sum = ['base_czk' => 0.0, 'vat_czk' => 0.0, 'deduction_base_czk' => 0.0, 'deduction_vat_czk' => 0.0];
+            foreach ($idx as $i) {
+                $foreign += (float) $rows[$i]['base_foreign'];
+                foreach ($sum as $f => $_) {
+                    $sum[$f] += (float) $rows[$i][$f];
+                }
+            }
+            $docBase = round($foreign * $rate, 2);
+            $docVat = round($docBase * $vatRate / 100, 2);
+            $target = [
+                'base_czk'           => $docBase,
+                'vat_czk'            => $docVat,
+                'deduction_base_czk' => $partial ? round($docBase * $ratio, 2) : $docBase,
+                'deduction_vat_czk'  => $partial ? round($docVat * $ratio, 2) : $docVat,
+            ];
+            $last = $idx[count($idx) - 1];
+            foreach ($target as $f => $value) {
+                $rows[$last][$f] = round((float) $rows[$last][$f] + $value - $sum[$f], 2);
+            }
         }
         return $rows;
     }
@@ -487,6 +547,10 @@ final class VatLedgerService
             // KH preview generuje warning (zboží → 23/25 nutno zvolit ručně).
             'code_estimated'        => !empty($r['code_estimated']),
             'vat_deduction_partial' => $isPartialDeduction,
+            // Pro reconcileRcSelfAssessment(): daň samovyměření se dorovná na úroveň dokladu.
+            'rc_self_assess'        => $rcSelfAssess,
+            'base_foreign'          => $baseRaw,
+            'deduction_ratio'       => $deductionRatio,
             'vat_deduction_none'    => $isDeductionNone,
             'vat_rate'              => $vatRate,
             'currency'              => (string) $r['currency'],

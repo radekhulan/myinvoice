@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Samovyměření DPH u reverse charge z cizoměnového dokladu s více položkami.** Daň se počítá z celkového základu dokladu v dané sazbě (§ 37 písm. a) ZDPH), ne jako součet daní zaokrouhlených po položkách, který zakazuje § 146 odst. 3 daňového řádu. Například doklad 50,00 + 1,70 + 15,00 EUR při kurzu 24,385 Kč/EUR vykazoval v KH oddílu A.2 daň 341,55 Kč místo 341,56 Kč. Stejně se na úroveň dokladu dorovnává i základ v Kč.
+
 ## [4.59.6] - 2026-11-27
 
 ### Security
