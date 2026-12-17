@@ -54,6 +54,7 @@ final class WebklexImapMailboxClient implements ImapMailboxClientInterface
             authResults: $this->authenticationResults($message),
             allowForwarded: (bool) ($settings['allow_forwarded'] ?? false),
             forwardedFrom: trim((string) ($settings['forwarded_from'] ?? '')),
+            rawHeader: $this->rawHeader($message),
         );
     }
 
@@ -175,12 +176,7 @@ final class WebklexImapMailboxClient implements ImapMailboxClientInterface
      */
     private function authenticationResults(object $message): array
     {
-        try {
-            $header = method_exists($message, 'getHeader') ? $message->getHeader() : null;
-            $raw = is_object($header) && isset($header->raw) ? (string) $header->raw : '';
-        } catch (\Throwable) {
-            $raw = '';
-        }
+        $raw = $this->rawHeader($message);
         if (trim($raw) === '') {
             return [];
         }
@@ -196,6 +192,16 @@ final class WebklexImapMailboxClient implements ImapMailboxClientInterface
             }
         }
         return $out;
+    }
+
+    private function rawHeader(object $message): string
+    {
+        try {
+            $header = method_exists($message, 'getHeader') ? $message->getHeader() : null;
+            return is_object($header) && isset($header->raw) ? (string) $header->raw : '';
+        } catch (\Throwable) {
+            return '';
+        }
     }
 
     private function messageDate(object $message): ?\DateTimeImmutable

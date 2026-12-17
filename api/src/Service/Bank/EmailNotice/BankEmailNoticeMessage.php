@@ -13,6 +13,7 @@ final class BankEmailNoticeMessage
      *                             detekci banky z těla, když `From` nesedí (opt-in per účet).
      * @param string $forwardedFrom Volitelný whitelist přeposílatele (adresa nebo doména);
      *                              prázdný = libovolný. Uplatní se jen v přeposlané větvi.
+     * @param string $rawHeader Původní hlavičky zprávy beze změny (pro ověření DKIM podpisu).
      */
     public function __construct(
         public readonly ?int $uid,
@@ -25,6 +26,7 @@ final class BankEmailNoticeMessage
         public readonly array $authResults = [],
         public readonly bool $allowForwarded = false,
         public readonly string $forwardedFrom = '',
+        public readonly string $rawHeader = '',
     ) {}
 
     public function fallbackHash(): string
