@@ -2801,7 +2801,7 @@
     "forwarded_from": "E-mail přeposílatele (volitelně)",
     "forwarded_from_hint": "Omezte, od koho smí přeposlaná avíza chodit – zadejte adresu (jan{'@'}firma.cz) nebo doménu (firma.cz). Zpracují se jen avíza, jejichž odesílatel sedí. Prázdné = libovolný přeposílatel.",
     "email_auth_serv_id": "Důvěryhodný authserv-id (volitelné)",
-    "email_auth_serv_id_hint": "Identifikátor tvého přijímacího serveru z hlavičky Authentication-Results. Nastav, pokud schránka prochází více servery — zabrání to podvržení hlavičky. Prázdné = důvěřuje se nejvyšší hlavičce.",
+    "email_auth_serv_id_hint": "Identifikátor tvého přijímacího serveru z hlavičky Authentication-Results. Nastav, pokud schránka prochází více servery — zabrání to podvržení hlavičky. Prázdné = důvěřuje se nejvyšší hlavičce. Hodnota dkim = hlavičky se nepoužijí a podpis odesílatele se ověří přímo přes DNS; hodí se, když server hlavičku nepřidává.",
     "on_success": "Po úspěchu",
     "action_none": "Neměnit zprávu",
     "action_add_flag": "Přidat flag",

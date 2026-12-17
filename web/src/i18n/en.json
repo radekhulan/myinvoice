@@ -2801,7 +2801,7 @@
     "forwarded_from": "Forwarder e-mail (optional)",
     "forwarded_from_hint": "Restrict who may forward notices — enter an address (jan{'@'}firma.cz) or a domain (firma.cz). Only notices whose sender matches are processed. Empty = any forwarder.",
     "email_auth_serv_id": "Trusted authserv-id (optional)",
-    "email_auth_serv_id_hint": "Your receiving server's identifier from the Authentication-Results header. Set it when the mailbox passes through multiple servers — it prevents header spoofing. Empty = trust the topmost header.",
+    "email_auth_serv_id_hint": "Your receiving server's identifier from the Authentication-Results header. Set it when the mailbox passes through multiple servers — it prevents header spoofing. Empty = trust the topmost header. The value dkim = headers are ignored and the sender's signature is verified directly via DNS; use it when the server does not add the header.",
     "on_success": "On success",
     "action_none": "Leave message unchanged",
     "action_add_flag": "Add flag",

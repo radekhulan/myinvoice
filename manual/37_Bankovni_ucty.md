@@ -87,6 +87,13 @@ hledá i z těla e-mailu. Volitelně omez **E-mail přeposílatele**, ať se zpr
 jen avíza od tvé adresy. Přeposláním zaniká původní podpis banky (DKIM), takže
 ověření autenticity se vztahuje na přeposílatele, ne na banku.
 
+Volba **Vyžadovat ověření autenticity** spoléhá na hlavičku `Authentication-Results`
+od přijímacího serveru. Někteří poskytovatelé ji nepřidávají a kontrola by pak
+odmítla všechna avíza. V tom případě zadej do pole **Důvěryhodný authserv-id**
+hodnotu `dkim`. Aplikace potom hlavičky nepoužije a ověří přímo DKIM podpis banky
+proti veřejnému klíči v DNS. Přeposlaná avíza tímto režimem projdou jen s platným
+podpisem přeposílatele.
+
 Polling zprávy standardně **neoznačuje jako přečtené**. Systém si úspěšně
 zpracované e-maily pamatuje v databázi podle `Message-ID` / UID / fallback
 hashe, takže funguje i s účtem, kde aplikace nemůže zprávy přesouvat nebo

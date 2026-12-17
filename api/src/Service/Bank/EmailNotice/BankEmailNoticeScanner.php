@@ -181,11 +181,23 @@ final class BankEmailNoticeScanner
         // Možnost A: ověření autenticity z hlavičky Authentication-Results (DKIM/DMARC).
         // Fail-open: kontrola se spustí jen když ji admin u účtu zapnul.
         if (!empty($settings['require_email_auth'])) {
-            $auth = $this->authVerifier->verify(
-                $message->authResults,
-                $this->authVerifier->domainFromSender($message->sender),
-                isset($settings['email_auth_serv_id']) ? (string) $settings['email_auth_serv_id'] : null,
-            );
+            $servId = isset($settings['email_auth_serv_id']) ? trim((string) $settings['email_auth_serv_id']) : '';
+            $auth = strtolower($servId) === EmailAuthenticationVerifier::MODE_DKIM
+                ? $this->authVerifier->verifyDkim($message->rawHeader, $message->raw, $message->sender)
+                : $this->authVerifier->verify(
+                    $message->authResults,
+                    $this->authVerifier->domainFromSender($message->sender),
+                    $servId !== '' ? $servId : null,
+                );
+            // Výpadek DNS není verdikt: nic se nezapíše a zprávu zkusí další běh.
+            if (!empty($auth['temporary'])) {
+                return [
+                    'status' => 'auth_deferred',
+                    'message_id' => $messageId,
+                    'imap_account_id' => $imapAccountId,
+                    'reason' => $auth['detail'],
+                ];
+            }
             if (!$auth['pass']) {
                 $this->repo->recordMessage($base + [
                     'status' => 'security_rejected',
