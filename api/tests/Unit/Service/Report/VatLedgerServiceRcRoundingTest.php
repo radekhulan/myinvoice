@@ -7,6 +7,7 @@ namespace MyInvoice\Tests\Unit\Service\Report;
 use MyInvoice\Infrastructure\Database\Connection;
 use MyInvoice\Repository\TaxConstantsRepository;
 use MyInvoice\Service\Report\KontrolniHlaseniBuilder;
+use MyInvoice\Service\Report\VatClassificationMapper;
 use MyInvoice\Service\Report\VatLedgerService;
 use PDO;
 use PHPUnit\Framework\TestCase;
@@ -25,6 +26,7 @@ final class VatLedgerServiceRcRoundingTest extends TestCase
     private PDO $pdo;
     private VatLedgerService $ledger;
     private KontrolniHlaseniBuilder $kh;
+    private VatClassificationMapper $mapper;
 
     protected function setUp(): void
     {
@@ -41,6 +43,7 @@ final class VatLedgerServiceRcRoundingTest extends TestCase
         $taxConstants = new TaxConstantsRepository($conn);
         $this->ledger = new VatLedgerService($conn, $taxConstants);
         $this->kh = new KontrolniHlaseniBuilder($conn, $this->ledger, $taxConstants);
+        $this->mapper = new VatClassificationMapper($conn, $this->ledger);
     }
 
     public function testMultiItemEurAcquisitionTaxIsComputedFromDocumentBase(): void
@@ -70,7 +73,49 @@ final class VatLedgerServiceRcRoundingTest extends TestCase
         $this->assertEqualsWithDelta(2.30, array_sum(array_column($rows, 'vat_czk')), 0.001, '10,97 × 21 % = 2,3037');
     }
 
-    public function testSingleItemAndDomesticRowsAreUnchanged(): void
+    public function testRoundingLeavesZeroValueAssetLineEmpty(): void
+    {
+        $this->insertRcPurchase(32, '2026-11-21', 24.385, [0.15, 0.15, 0.15, 0.0]);
+        $this->pdo->exec('UPDATE purchase_invoice_items SET is_fixed_asset = 1 WHERE id = 3203');
+
+        $rows = $this->purchaseRows('2026-11-01', '2026-11-30');
+        foreach (['base_czk', 'vat_czk', 'deduction_base_czk', 'deduction_vat_czk'] as $field) {
+            $this->assertSame(0.0, $rows[3][$field]);
+        }
+        $this->assertEqualsWithDelta(10.97, array_sum(array_column($rows, 'base_czk')), 0.001);
+        $this->assertEqualsWithDelta(2.30, array_sum(array_column($rows, 'vat_czk')), 0.001);
+    }
+
+    public function testNegativeCorrectionWithProportionalDeductionIsReportedInTaxDatePeriod(): void
+    {
+        $this->insertRcPurchase(33, '2026-11-24', 24.385, [-50.00, -1.70, -15.00, 0.0]);
+        $this->pdo->exec("UPDATE purchase_invoices SET document_kind = 'credit_note', issue_date = '2026-12-01',
+            vat_deduction = 'proportional', vat_deduction_percent = 49.25 WHERE id = 33");
+
+        $lines = $this->mapper->aggregateForDphPriznani(1, 2026, 11);
+        $this->assertEqualsWithDelta(-1626.48, $lines[3]['base'], 0.001);
+        $this->assertEqualsWithDelta(-341.56, $lines[3]['vat'], 0.001);
+        $this->assertEqualsWithDelta(-813.24, $lines[43]['base'], 0.001);
+        $this->assertEqualsWithDelta(-170.78, $lines[43]['vat'], 0.001);
+        $this->assertSame([], $this->mapper->aggregateForDphPriznani(1, 2026, 12));
+    }
+
+    public function testMixedRatesAndNoDeductionKeepSeparateOutputLines(): void
+    {
+        $this->insertRcPurchase(34, '2026-11-25', 24.385, [0.15, 0.15, 0.15, 0.15]);
+        $this->pdo->exec('UPDATE purchase_invoice_items SET vat_rate_snapshot = 12 WHERE id >= 3402');
+        $this->pdo->exec("UPDATE purchase_invoices SET vat_deduction = 'none' WHERE id = 34");
+
+        $lines = $this->mapper->aggregateForDphPriznani(1, 2026, 11);
+        $this->assertEqualsWithDelta(7.32, $lines[3]['base'], 0.001);
+        $this->assertEqualsWithDelta(1.54, $lines[3]['vat'], 0.001);
+        $this->assertEqualsWithDelta(7.32, $lines[4]['base'], 0.001);
+        $this->assertEqualsWithDelta(0.88, $lines[4]['vat'], 0.001);
+        $this->assertArrayNotHasKey(43, $lines);
+        $this->assertArrayNotHasKey(44, $lines);
+    }
+
+    public function testSingleItemIsUnchanged(): void
     {
         $this->insertRcPurchase(32, '2026-11-21', 24.385, [66.70]);
         $rows = $this->purchaseRows('2026-11-01', '2026-11-30');
