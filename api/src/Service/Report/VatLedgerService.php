@@ -6,6 +6,7 @@ namespace MyInvoice\Service\Report;
 
 use MyInvoice\Infrastructure\Database\Connection;
 use MyInvoice\Repository\TaxConstantsRepository;
+use MyInvoice\Service\Invoice\CzkRecap;
 
 /**
  * Kanonický producent VAT řádků — JEDNO místo se sdílenou logikou pro všechny
@@ -30,7 +31,8 @@ use MyInvoice\Repository\TaxConstantsRepository;
  *   - přepočet na CZK kurzem faktury
  *   - RC samovyměření (jen přijaté): když pii.total_vat=0 a (reverse_charge flag NEBO
  *     is_reverse_charge kódu) → daň = základ × sazba/100; má-li řádek sazbu 0 %
- *     (import z cizího dokladu), použije se sazba klasifikačního kódu (issue #116)
+ *     (import z cizího dokladu), použije se sazba klasifikačního kódu (issue #116);
+ *     základ i daň se dorovnají na úroveň dokladu × sazby (reconcileRcSelfAssessment)
  *
  * Vrací per-(faktura, řádek) řádky; jednotlivé reporty si je projektují:
  *   - DPHDP3 / Kniha DPH: group by dphdp3_line
@@ -67,7 +69,75 @@ final class VatLedgerService
         foreach ($this->fetchPurchases($supplierId, $start, $end, $includeDrafts) as $r) {
             $rows[] = $this->normalize($r, 'purchase', $map, $bucket);
         }
+        return self::reconcileRcSelfAssessment($rows);
+    }
+
+    /**
+     * @param list<array<string,mixed>> $rows
+     * @return list<array<string,mixed>>
+     */
+    private static function reconcileRcSelfAssessment(array $rows): array
+    {
+        $groups = [];
+        foreach ($rows as $i => $row) {
+            $rc = $row['_rc'] ?? null;
+            if ($rc === null) {
+                continue;
+            }
+            unset($rows[$i]['_rc']);
+
+            $key = $row['invoice_id'] . '|' . $row['vat_rate'] . '|' . ($row['code'] ?? '') . '|' . ($row['dphdp3_line'] ?? '');
+            $groups[$key]['base'][$i] = $rc['base'];
+            $groups[$key]['exchange_rate'] = $row['exchange_rate'];
+            $groups[$key]['vat_rate'] = $row['vat_rate'];
+            $groups[$key]['ratio'] = $rc['ratio'];
+        }
+
+        foreach ($groups as $group) {
+            $base = self::splitProduct($group['base'], $group['exchange_rate']);
+            $vat = self::splitProduct($base, $group['vat_rate'] / 100);
+            $ratio = $group['ratio'];
+            $deductionBase = $ratio === 1.0 ? $base : self::splitProduct($base, $ratio);
+            $deductionVat = $ratio === 1.0 ? $vat : self::splitProduct($vat, $ratio);
+
+            foreach ($base as $i => $amount) {
+                $rows[$i]['base_czk'] = $amount;
+                $rows[$i]['vat_czk'] = $vat[$i];
+                $rows[$i]['deduction_base_czk'] = $deductionBase[$i];
+                $rows[$i]['deduction_vat_czk'] = $deductionVat[$i];
+            }
+        }
         return $rows;
+    }
+
+    /**
+     * Součin součtu a koeficientu se zaokrouhlí jednou. Rozdíl v haléřích dostanou
+     * položky s největším zbytkem ve směru dorovnání. Nulové položky se nepřerozdělují.
+     *
+     * @param array<int,float> $amounts
+     * @return array<int,float>
+     */
+    private static function splitProduct(array $amounts, float $factor): array
+    {
+        $cents = [];
+        $remainders = [];
+        foreach ($amounts as $i => $amount) {
+            $exact = $amount * $factor * 100;
+            $cents[$i] = (int) round($exact);
+            if ($amount != 0.0) {
+                $remainders[$i] = round($exact - $cents[$i], 9);
+            }
+        }
+        $total = CzkRecap::multiplyHalfUp(round(array_sum($amounts), 2), $factor);
+        $difference = (int) round($total * 100) - array_sum($cents);
+        if ($difference !== 0) {
+            $step = $difference > 0 ? 1 : -1;
+            uasort($remainders, static fn (float $a, float $b): int => $step * ($b <=> $a));
+            foreach (array_slice(array_keys($remainders), 0, abs($difference)) as $i) {
+                $cents[$i] += $step;
+            }
+        }
+        return array_map(static fn (int $amount): float => $amount / 100.0, $cents);
     }
 
     /**
@@ -401,9 +471,7 @@ final class VatLedgerService
         if ($source === 'purchase' && $isRc && $vatRate == 0.0 && (float) ($clsf['vat_rate'] ?? 0) > 0) {
             $vatRate = (float) $clsf['vat_rate'];
         }
-        // RC samovyměření: dodavatel fakturuje bez DPH (daň 0) → daň si dopočítá příjemce.
-        // POZOR: daň se NEpočítá tady z cizoměnového základu, ale až níže ze základu
-        // přepočteného na CZK (vat_czk) — viz komentář tam. Tady jen příznak.
+        // Příjemce dopočítá daň z celkového základu v Kč podle § 37 písm. a).
         $rcSelfAssess = $source === 'purchase' && $vatRaw == 0.0 && $isRc && $vatRate > 0;
 
         // §75 poměrný odpočet — u běžného přijatého plnění krátíme řádek odpočtu přímo.
@@ -412,7 +480,8 @@ final class VatLedgerService
         $isPartialDeduction = false;
         $deductionRatio = 1.0;
         if ($source === 'purchase' && ($r['vat_deduction'] ?? 'full') === 'proportional') {
-            $deductionRatio = max(0.0, min(100.0, (float) ($r['vat_deduction_percent'] ?? 100))) / 100.0;
+            $percent = max(0.0, min(100.0, (float) ($r['vat_deduction_percent'] ?? 100)));
+            $deductionRatio = ($rcSelfAssess ? ceil($percent) : $percent) / 100.0;
             if (!$rcSelfAssess) {
                 $baseRaw = round($baseRaw * $deductionRatio, 2);
                 $vatRaw  = round($vatRaw * $deductionRatio, 2);
@@ -426,21 +495,7 @@ final class VatLedgerService
         $isDeductionNone = $source === 'purchase' && ($r['vat_deduction'] ?? 'full') === 'none';
 
         $baseCzk = round($baseRaw * $rate, 2);
-        // Daň u RC samovyměření = ZÁKLAD přepočtený na CZK × sazba (§ 37 odst. 1:
-        // „daň se vypočte ze základu daně" — a základem je hodnota v Kč). Počítat ji
-        // z cizoměnové daně přenásobené kurzem by dvojím zaokrouhlením rozešlo KH
-        // oddíl A.2 a přiznání ř.3/43 o haléře (např. 305 312,26 × 21 % = 64 115,57 Kč,
-        // ne 64 115,67 Kč jako round(EUR daň) × kurz). U běžných tuzemských dokladů
-        // bereme skutečnou daň z dokladu přepočtenou kurzem (zpravidlo se neuplatní).
-        $vatCzk = $rcSelfAssess
-            ? round($baseCzk * $vatRate / 100, 2)
-            : round($vatRaw * $rate, 2);
-        $deductionBaseCzk = $rcSelfAssess && $isPartialDeduction
-            ? round($baseCzk * $deductionRatio, 2)
-            : $baseCzk;
-        $deductionVatCzk = $rcSelfAssess && $isPartialDeduction
-            ? round($vatCzk * $deductionRatio, 2)
-            : $vatCzk;
+        $vatCzk = round($vatRaw * $rate, 2);
 
         // S3 — snížená sazba (12 %) u samovyměřeného pořízení/služby: klasifikační kód
         // nese primární řádek pro 21 % (3/5/7/10/12) a mirror ř.43. Při skutečné snížené
@@ -492,13 +547,13 @@ final class VatLedgerService
             'currency'              => (string) $r['currency'],
             'base_czk'              => $baseCzk,
             'vat_czk'               => $vatCzk,
-            'deduction_base_czk'    => $deductionBaseCzk,
-            'deduction_vat_czk'     => $deductionVatCzk,
+            'deduction_base_czk'    => $baseCzk,
+            'deduction_vat_czk'     => $vatCzk,
             'total_with_vat_czk'    => round((float) $r['inv_total'] * $rate, 2),
             'is_fixed_asset'        => (bool) $r['is_fixed_asset'],
             'exchange_rate'         => $rate,
             'exchange_rate_missing' => $exchangeRateMissing,
-        ];
+        ] + ($rcSelfAssess ? ['_rc' => ['base' => $baseRaw, 'ratio' => $deductionRatio]] : []);
     }
 
     /**

@@ -85,7 +85,7 @@ final class CzkRecap
      * 511,66499999..., takže `round(...HALF_UP)` vrací 511,66 místo 511,67.
      * S bcmath dostaneme přesný 511,67.
      */
-    private static function multiplyHalfUp(float $a, float $b): float
+    public static function multiplyHalfUp(float $a, float $b): float
     {
         if (function_exists('bcmul')) {
             $sa = sprintf('%.6F', $a);
