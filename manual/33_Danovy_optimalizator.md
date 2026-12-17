@@ -53,7 +53,7 @@ ledna** a zůstat pod limitem.
 
 Při zaškrtnuté **vedlejší činnosti** přibude pod teploměrem ještě řádek
 **rozhodné částky pro povinnou účast na důchodovém (sociálním) pojištění**
-(2025 = 111 736 Kč, 2026 = 117 521 Kč dle ČSSZ). Na rozdíl od limitů výše se
+(2025 = 111 736 Kč, 2026 = 117 521 Kč, 2027 = 123 991 Kč dle ČSSZ). Na rozdíl od limitů výše se
 měří proti **projektovanému zisku** (příjmy − výdaje dle zvoleného paušálu /
 skutečných výdajů), ne proti příjmu — proto je samostatným řádkem mimo teploměr.
 Ukáže, zda zisk zůstane pod limitem (sociální pojištění z vedlejší činnosti se
@@ -83,6 +83,13 @@ Sazby, limity a vyměřovací základy jsou v aplikaci jako **ověřené výchoz
 hodnoty**; admin je může pro daný rok upravit bez nového nasazení v
 `Nastavení → Číselníky → Daňové konstanty` (sazby se mění každý rok). „Reset na
 výchozí" vrátí hodnoty z aplikace.
+
+V roce 2027 jsou běžné měsíční zálohy paušální daně 9 661 Kč, 16 745 Kč
+a 27 139 Kč podle pásma. Optimalizátor porovnává běžné zálohy. Pokud jste se
+v prvním pásmu přihlásili do EET OFF, záloha s přirážkou je 11 061 Kč měsíčně.
+Ve standardním režimu optimalizátor za rok 2027 zohledňuje hranici ročního příjmu
+pro bonus na děti 149 400 Kč a maximální vyměřovací základ sociálního pojištění
+2 479 824 Kč.
 
 První (zvýrazněná) skupina **DPH a výkazy** se na rozdíl od ostatních netýká
 jen daně z příjmů OSVČ — platí pro **všechny plátce DPH**:

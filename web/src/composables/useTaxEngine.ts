@@ -124,17 +124,23 @@ export function regular(p: EngineProfile, income: number, c: TaxConstantsData): 
     : Math.min(income * p.activity_rate / 100, c.expense_caps[p.activity_rate])
   const ded = Math.min(p.mortgage_interest, c.mortgage_cap) + Math.min(p.pension_contrib, c.pension_cap)
     + (p.life_insurance || 0) + (p.donations || 0)
-  const base = Math.max(0, income - exp - ded)
+  const base = Math.floor(Math.max(0, income - exp - ded) / 100) * 100
   const tax = base <= c.tax_high_threshold
     ? base * c.tax_rate_low
     : c.tax_high_threshold * c.tax_rate_low + (base - c.tax_high_threshold) * c.tax_rate_high
   const nonRef = c.credit_taxpayer + (p.spouse_credit ? c.credit_spouse : 0)
   const afterNonRef = Math.max(0, tax - nonRef)
-  const kids = kidSum(p.children_count, c.child_credits)
+  const childCredit = kidSum(p.children_count, c.child_credits)
+  const bonus = Math.round(childCredit - afterNonRef)
+  const kids = income < (c.child_bonus_min_income ?? 0) || bonus < (c.child_bonus_min ?? 0)
+    ? Math.min(childCredit, afterNonRef)
+    : childCredit
   const incomeTax = afterNonRef - kids
   const profit = income - exp
   // Sociální 55 % zisku, zdravotní 50 % zisku (od 2024 odlišné), s ročními minimy.
-  const soc = Math.max(profit * c.social_assessment_pct, p.is_secondary ? c.social_min_base_secondary : c.social_min_base_main) * c.social_rate
+  const socialMinimum = p.is_secondary ? c.social_min_base_secondary : c.social_min_base_main
+  const socialBase = Math.min(Math.max(profit * c.social_assessment_pct, socialMinimum), c.social_max_base ?? Infinity)
+  const soc = socialBase * c.social_rate
   const hea = Math.max(profit * c.health_assessment_pct, c.health_min_base) * c.health_rate
   const total = incomeTax + soc + hea
   // Čistý příjem = co reálně zbyde (paušální výdaje nejsou reálný výdaj); eff = odvody/příjem.

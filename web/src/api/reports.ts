@@ -54,6 +54,7 @@ export interface KhPreview {
     submission_deadline: string
   }
   warnings: string[]
+  correction_errors?: string[]
   /** Chybějící POVINNÁ pole EPO identifikace — náhled neblokují, stažení XML ano. */
   missing?: EpoMissingField[]
 }

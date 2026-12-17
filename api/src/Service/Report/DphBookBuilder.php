@@ -99,7 +99,7 @@ final class DphBookBuilder
                 'label'                 => $g['label'] !== '' ? $g['label'] : '(bez klasifikace)',
                 'dphdp3_line'           => $line,
                 'dphdp3_line_secondary' => $g['dphdp3_line_secondary'],
-                'kh_section'            => $this->effectiveKhSection($g, $khItemThreshold),
+                'kh_section'            => $this->effectiveKhSection($g, $khItemThreshold, $year),
                 'vat_rate'              => $g['vat_rate'],
             ];
             $row = $this->toBookRow($g);
@@ -385,7 +385,7 @@ final class DphBookBuilder
      * @param array<string,mixed> $g kanonický (seskupený) řádek ledgeru
      * @param float $itemThreshold limit KH pro rok období (číselník daňových konstant)
      */
-    private function effectiveKhSection(array $g, float $itemThreshold): ?string
+    private function effectiveKhSection(array $g, float $itemThreshold, int $year): ?string
     {
         $kh = $g['kh_section'] ?? null;
         if (!in_array($kh, ['A.4', 'A.5', 'B.2', 'B.3'], true)) {
@@ -393,7 +393,15 @@ final class DphBookBuilder
         }
         // § 101e: „nad 10 000 Kč" = OSTŘE více → přesně 10 000 jde do sumace (A.5/B.3),
         // ne jednotlivě (A.4/B.2). Proto '>' (ne '>='), shodně s KontrolniHlaseniBuilder.
-        $itemized = KontrolniHlaseniBuilder::cleanDic($g['counterparty_dic'] ?? null) !== ''
+        $flag = KontrolniHlaseniBuilder::correctionFlagForYear($g['kh_bad_debt'] ?? null, $year);
+        $dic = $g['counterparty_dic'] ?? null;
+        if ($flag !== 'N') {
+            if (!KontrolniHlaseniBuilder::isValidCzechDic($dic) || ($flag === 'F' && $g['source'] === 'purchase')) {
+                return null;
+            }
+            return $g['source'] === 'sale' ? 'A.4' : 'B.2';
+        }
+        $itemized = KontrolniHlaseniBuilder::cleanDic($dic) !== ''
             && abs((float) $g['total_with_vat_czk']) > $itemThreshold;
         return str_starts_with($kh, 'A.')
             ? ($itemized ? 'A.4' : 'A.5')

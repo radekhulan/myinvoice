@@ -94,6 +94,15 @@ final class TaxConstantsAction
                 return "Chybí nebo není číslo: {$k}";
             }
         }
+        foreach (['child_bonus_min_income', 'child_bonus_min', 'social_max_base'] as $k) {
+            if (array_key_exists($k, $d) && (!is_numeric($d[$k]) || (float) $d[$k] < 0)) {
+                return "Musí být nezáporné číslo: {$k}";
+            }
+        }
+        if (isset($d['social_max_base']) && (float) $d['social_max_base']
+            < max((float) $d['social_min_base_main'], (float) $d['social_min_base_secondary'])) {
+            return 'Maximální vyměřovací základ sociálního pojištění musí být alespoň roven minimu.';
+        }
         foreach (['band_ceilings', 'expense_caps'] as $k) {
             if (!isset($d[$k]) || !is_array($d[$k])) {
                 return "{$k} musí být objekt.";

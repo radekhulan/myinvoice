@@ -49,6 +49,46 @@ final class TaxOptimizerTest extends TestCase
         self::assertEqualsWithDelta(0.13, $r['effective_rate'], 0.0001);
     }
 
+    public function test2027PausalAdvanceAndAnnualTotal(): void
+    {
+        $r = $this->opt->compare($this->profile(), 1_000_000, TaxConstants::forYear(2027))['pausal'];
+
+        self::assertSame(9661, $r['monthly']);
+        self::assertSame(115932.0, $r['total']);
+    }
+
+    public function test2027ChildBonusRequiresSixMinimumWages(): void
+    {
+        $c = TaxConstants::forYear(2027);
+        $profile = $this->profile(['children_count' => 1]);
+
+        self::assertSame(0.0, $this->opt->compare($profile, 149399, $c)['regular']['income_tax']);
+        self::assertSame(-15204.0, $this->opt->compare($profile, 149400, $c)['regular']['income_tax']);
+        self::assertSame(0.0, $this->opt->estimateMonthly($profile, 12449, 0, $c)['income_tax']);
+        self::assertSame(-1267.0, $this->opt->estimateMonthly($profile, 12450, 0, $c)['income_tax']);
+    }
+
+    public function testChildBonusMinimumUsesTaxBaseRoundedDownToHundreds(): void
+    {
+        $c = TaxConstants::forYear(2027);
+        $profile = $this->profile(['children_count' => 1, 'use_actual_expenses' => true]);
+
+        $regular = $this->opt->compare($profile, 306299, $c)['regular'];
+        self::assertSame(306200.0, $regular['tax_base']);
+        self::assertSame(-114.0, $regular['income_tax']);
+        self::assertSame(0.0, $this->opt->compare($profile, 306300, $c)['regular']['income_tax']);
+        self::assertSame(-10.0, $this->opt->estimateMonthly($profile, 25524.99, 0, $c)['income_tax']);
+    }
+
+    public function test2027SocialAssessmentCapAppliesToBothEstimates(): void
+    {
+        $c = TaxConstants::forYear(2027);
+        $profile = $this->profile(['use_actual_expenses' => true]);
+
+        self::assertSame(724109.0, $this->opt->compare($profile, 6_000_000, $c)['regular']['social']);
+        self::assertSame(60342.0, $this->opt->estimateMonthly($profile, 500000, 0, $c)['social']);
+    }
+
     /**
      * Klíčový regresní test opravy: zdravotní základ = 50 % zisku, sociální 55 %.
      * Při zisku, kde 50 % > min. základ, se musí použít 540 000 (50 %), ne 594 000 (55 %).

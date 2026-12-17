@@ -39,6 +39,8 @@ export interface TaxConstantsData {
   credit_taxpayer: number
   credit_spouse: number
   child_credits: number[]
+  child_bonus_min_income?: number
+  child_bonus_min?: number
   tax_rate_low: number
   tax_rate_high: number
   tax_high_threshold: number
@@ -48,6 +50,7 @@ export interface TaxConstantsData {
   health_assessment_pct: number
   social_min_base_main: number
   social_min_base_secondary: number
+  social_max_base?: number
   /** Rozhodná částka (zisk) pro povinnou účast na důch. pojištění u vedlejší SVČ */
   social_secondary_participation_threshold: number
   health_min_base: number

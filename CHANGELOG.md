@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.60.0] - 2026-12-17
+
+### Added
+
+- **Daňové konstanty pro rok 2027.** Měsíční zálohy paušální daně jsou 9 661 Kč, 16 745 Kč a 27 139 Kč. Daňový optimalizátor nabízí rok 2027 a používá ověřené hranice pro daň z příjmů, bonus na děti a pojistné. Částka EET OFF je uvedená v manuálu.
+- **Opravy v kontrolním hlášení od roku 2027.** Klasifikace DPH podporují nové příznaky v oddílech A.4 a B.2. Vybrané opravy se vykazují jednotlivě bez ohledu na limit 10 000 Kč. Příznaky se vybírají podle období hlášení, a to i při následném podání. Migrace 0154 rozšiřuje povolené hodnoty.
+
+### Fixed
+
+- **Zaokrouhlení v daňovém optimalizátoru.** Roční daň se počítá ze základu zaokrouhleného dolů na stokoruny, včetně ověření minimálního bonusu na děti.
+- **Samovyměření DPH u reverse charge.** Daň i poměrný odpočet vycházejí ze součtu základů dokladu v příslušné sazbě a klasifikaci. Haléřový rozdíl se rozdělí mezi položky s nenulovým základem. (#298, díky @paveltresnak)
+
 ## [4.59.6] - 2026-11-27
 
 ### Security

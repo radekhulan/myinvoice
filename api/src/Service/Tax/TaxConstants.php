@@ -12,14 +12,15 @@ namespace MyInvoice\Service\Tax;
  * když override pro daný rok není, spadne na tyhle hodnoty. Tahle třída je tedy
  * jediný zdroj výchozích čísel v kódu (a fallback pro testy/CLI bez DB).
  *
- * Hodnoty ověřeny k 2026-07 dle Finanční správy / ČSSZ / VZP:
+ * Hodnoty ověřeny dle Finanční správy, ČSSZ a VZP:
  *  - paušální daň 2025 8 716/16 745/27 139 Kč/měs; 2026 9 984/16 745/27 139 Kč/měs
  *    do června, od 1. 7. 2026 klesá 1. pásmo na 9 162 Kč/měs (2. a 3. beze změny —
  *    na minimum OSVČ je navázaná jen důchodová složka 1. pásma)
- *  - průměrná mzda 2025 46 557 Kč, 2026 48 967 Kč → hranice 23 % = 36×
+ *  - paušální daň 2027: 9 661 / 16 745 / 27 139 Kč měsíčně
+ *  - průměrná mzda: 46 557 Kč (2025), 48 967 Kč (2026), 51 663 Kč (2027)
  *  - vyměřovací základ: sociální 55 % zisku, zdravotní 50 % zisku (§7)
  *  - min. roční vyměřovací základ: soc. hlavní 35 % (2025) / 40 % (2026) prům. mzdy,
- *    zdravotní 50 % prům. mzdy × 12
+ *    35 % (2027), zdravotní 50 % prům. mzdy × 12
  */
 final class TaxConstants
 {
@@ -158,6 +159,43 @@ final class TaxConstants
             'social_min_base_secondary' => 64644,  // min. roční zákl. vedlejší činnost
             'social_secondary_participation_threshold' => 117521, // 2026 (ČSSZ)
             'health_min_base'           => 293802, // 50 % × 48 967 × 12
+            'expense_caps' => [30 => 600000, 40 => 800000, 60 => 1200000, 80 => 1600000],
+            'mortgage_cap' => 150000,
+            'pension_cap'  => 48000,
+            'vat_limit_low'  => 2000000,
+            'vat_limit_high' => 2536500,
+            'vat_rate_standard' => 21.0,
+            'vat_rate_reduced'  => 12.0,
+            'kh_item_threshold' => 10000,
+        ],
+        2027 => [
+            'year' => 2027,
+            'pausal_monthly' => [
+                ['from' => '2027-01-01', 'band1' => 9661, 'band2' => 16745, 'band3' => 27139],
+            ],
+            'band_ceilings' => [
+                30 => ['band1' => 1000000, 'band2' => 1500000, 'band3' => 2000000],
+                40 => ['band1' => 1000000, 'band2' => 1500000, 'band3' => 2000000],
+                60 => ['band1' => 1500000, 'band2' => 2000000, 'band3' => 2000000],
+                80 => ['band1' => 2000000, 'band2' => 2000000, 'band3' => 2000000],
+            ],
+            'credit_taxpayer' => 30840,
+            'credit_spouse'   => 24840,
+            'child_credits'   => [15204, 22320, 27840],
+            'child_bonus_min_income' => 149400,
+            'child_bonus_min' => 100,
+            'tax_rate_low'        => 0.15,
+            'tax_rate_high'       => 0.23,
+            'tax_high_threshold'  => 1859868,
+            'social_rate'         => 0.292,
+            'health_rate'         => 0.135,
+            'social_assessment_pct' => 0.55,
+            'health_assessment_pct' => 0.50,
+            'social_min_base_main'      => 216996,
+            'social_min_base_secondary' => 68196,
+            'social_max_base'           => 2479824,
+            'social_secondary_participation_threshold' => 123991,
+            'health_min_base'           => 309978,
             'expense_caps' => [30 => 600000, 40 => 800000, 60 => 1200000, 80 => 1600000],
             'mortgage_cap' => 150000,
             'pension_cap'  => 48000,

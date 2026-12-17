@@ -42,13 +42,37 @@ final class TaxConstantsTest extends TestCase
         self::assertSame(293802, $c['health_min_base']);         // 50 % × 48 967 × 12
     }
 
+    public function testVerified2027Values(): void
+    {
+        $c = TaxConstants::forYear(2027);
+        self::assertSame(2027, $c['year']);
+        self::assertSame(
+            [['from' => '2027-01-01', 'band1' => 9661, 'band2' => 16745, 'band3' => 27139]],
+            $c['pausal_monthly']
+        );
+        self::assertSame(['band1' => 115932, 'band2' => 200940, 'band3' => 325668], $c['pausal_annual']);
+        self::assertSame(1859868, $c['tax_high_threshold']);
+        self::assertSame(149400, $c['child_bonus_min_income']);
+        self::assertSame(216996, $c['social_min_base_main']);
+        self::assertSame(68196, $c['social_min_base_secondary']);
+        self::assertSame(2479824, $c['social_max_base']);
+        self::assertSame(123991, $c['social_secondary_participation_threshold']);
+        self::assertSame(309978, $c['health_min_base']);
+        self::assertSame(2000000, $c['vat_limit_low']);
+        self::assertSame(2536500, $c['vat_limit_high']);
+        self::assertSame(21.0, $c['vat_rate_standard']);
+        self::assertSame(12.0, $c['vat_rate_reduced']);
+        self::assertSame(10000, $c['kh_item_threshold']);
+    }
+
     public function testAvailableYearsAndFallback(): void
     {
         self::assertContains(2025, TaxConstants::availableYears());
         self::assertContains(2026, TaxConstants::availableYears());
         // Neznámý budoucí rok → nejbližší předchozí známý (ne natvrdo zadrátovaný).
-        self::assertSame(2026, TaxConstants::forYear(2027)['year']);
-        self::assertSame(2026, TaxConstants::forYear(9999)['year']);
+        self::assertContains(2027, TaxConstants::availableYears());
+        self::assertSame(2027, TaxConstants::forYear(2028)['year']);
+        self::assertSame(2027, TaxConstants::forYear(9999)['year']);
         // Rok před začátkem tabulky → nejstarší známý.
         self::assertSame(2025, TaxConstants::forYear(2024)['year']);
     }
@@ -81,7 +105,7 @@ final class TaxConstantsTest extends TestCase
      */
     public function testFallbackYearUsesLastKnownRateWholeYear(): void
     {
-        $c = TaxConstants::forYear(2027);
+        $c = TaxConstants::withDerived(TaxConstants::forYear(2026), 2027);
         self::assertSame(
             [['from' => '2027-01-01', 'band1' => 9162, 'band2' => 16745, 'band3' => 27139]],
             $c['pausal_monthly']

@@ -217,7 +217,7 @@ final class TaxOptimizer
             + (float) ($profile['life_insurance'] ?? 0)
             + (float) ($profile['donations'] ?? 0);
 
-        $base = max(0.0, $income - $expenses - $deductions);
+        $base = floor(max(0.0, $income - $expenses - $deductions) / 100) * 100;
 
         // Progresivní daň 15 % / 23 %
         $thr = (float) $c['tax_high_threshold'];
@@ -229,15 +229,14 @@ final class TaxOptimizer
         $nonRefundable = (float) $c['credit_taxpayer'] + (!empty($profile['spouse_credit']) ? (float) $c['credit_spouse'] : 0.0);
         $taxAfterCredits = max(0.0, $tax - $nonRefundable);
 
-        // Daňové zvýhodnění na děti — smí jít do mínusu (daňový bonus / vratka)
-        $childTotal = $this->childCreditTotal((int) ($profile['children_count'] ?? 0), $c['child_credits']);
+        $childTotal = $this->availableChildCredit($profile, $income, $taxAfterCredits, $c);
         $incomeTax = $taxAfterCredits - $childTotal;
 
         // Pojistné — z vyměřovacího základu (% zisku), s ročními minimy. Slevy neovlivní.
         // Od 2024 se základ liší: sociální 55 % zisku, zdravotní 50 % zisku.
         $profit = $income - $expenses;
         $socMin = !empty($profile['is_secondary']) ? (float) $c['social_min_base_secondary'] : (float) $c['social_min_base_main'];
-        $socialBase = max($profit * (float) $c['social_assessment_pct'], $socMin);
+        $socialBase = min(max($profit * (float) $c['social_assessment_pct'], $socMin), (float) ($c['social_max_base'] ?? INF));
         $healthBase = max($profit * (float) $c['health_assessment_pct'], (float) $c['health_min_base']);
         $social = $socialBase * $c['social_rate'];
         $health = $healthBase * $c['health_rate'];
@@ -389,7 +388,7 @@ final class TaxOptimizer
             + (float) ($profile['life_insurance'] ?? 0)
             + (float) ($profile['donations'] ?? 0);
 
-        $base = max(0.0, $annualIncome - $taxExpensesAnnual - $deductions);
+        $base = floor(max(0.0, $annualIncome - $taxExpensesAnnual - $deductions) / 100) * 100;
 
         $thr = (float) $c['tax_high_threshold'];
         $tax = $base <= $thr
@@ -399,12 +398,11 @@ final class TaxOptimizer
         $nonRefundable = (float) $c['credit_taxpayer'] + (!empty($profile['spouse_credit']) ? (float) $c['credit_spouse'] : 0.0);
         $taxAfterCredits = max(0.0, $tax - $nonRefundable);
 
-        $childTotal = $this->childCreditTotal((int) ($profile['children_count'] ?? 0), $c['child_credits']);
-        $annualIncomeTax = $taxAfterCredits - $childTotal;
+        $annualIncomeTax = $taxAfterCredits - $this->availableChildCredit($profile, $annualIncome, $taxAfterCredits, $c);
 
         $taxProfit = $annualIncome - $taxExpensesAnnual;
         $socMin = !empty($profile['is_secondary']) ? (float) $c['social_min_base_secondary'] : (float) $c['social_min_base_main'];
-        $socialBase = max($taxProfit * (float) $c['social_assessment_pct'], $socMin);
+        $socialBase = min(max($taxProfit * (float) $c['social_assessment_pct'], $socMin), (float) ($c['social_max_base'] ?? INF));
         $healthBase = max($taxProfit * (float) $c['health_assessment_pct'], (float) $c['health_min_base']);
         $annualSocial = $socialBase * $c['social_rate'];
         $annualHealth = $healthBase * $c['health_rate'];
@@ -432,6 +430,16 @@ final class TaxOptimizer
             // se skutečnými náklady, takže je do čistého příjmu započítává — vodopád sedí.
             'net_income' => $profit - $incomeTax - $social - $health,
         ];
+    }
+
+    private function availableChildCredit(array $profile, float $income, float $taxAfterCredits, array $c): float
+    {
+        $credit = $this->childCreditTotal((int) ($profile['children_count'] ?? 0), $c['child_credits']);
+        $bonus = round($credit - $taxAfterCredits, 0);
+        if ($income < (float) ($c['child_bonus_min_income'] ?? 0) || $bonus < (float) ($c['child_bonus_min'] ?? 0)) {
+            return min($credit, $taxAfterCredits);
+        }
+        return $credit;
     }
 
     /** @param array<int,int> $credits */

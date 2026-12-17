@@ -173,7 +173,7 @@ Pro popis číselníku Pracoviště FÚ klikněte &lt;a href="https://mojedane.g
                   </xs:attribute>
                   <xs:attribute name="dic" use="required">
                     <xs:annotation>
-                      <xs:documentation>Kmenová část daňového identifikačního čísla (pouze číselná část).
+                      <xs:documentation>Kmenová část daňového identifikačního čísla (pouze číselná část). U daňového subjektu typu fyzická osoba musí být kmenová část DIČ tvořena RČ nebo vlastním číslem plátce. U daňového subjektu typu právnická osoba musí být kmenová část DIČ tvořena IČ nebo vlastním číslem plátce.
 					</xs:documentation>
                     </xs:annotation>
                     <xs:simpleType>
@@ -492,7 +492,7 @@ Pro popis číselníku Země klikněte &lt;a href="https://mojedane.gov.cz/pmd/d
                   </xs:attribute>
                   <xs:attribute name="dic_odb" use="required">
                     <xs:annotation>
-                      <xs:documentation>(kmenová část bez mezer, pouze číselná část), povinný. Nesmí být uvedeno vlastní DIČ.</xs:documentation>
+                      <xs:documentation>(kmenová část bez mezer, pouze číselná část), povinný. Nesmí být uvedeno vlastní DIČ. U daňového subjektu typu fyzická osoba musí být kmenová část DIČ tvořena RČ nebo vlastním číslem plátce. U daňového subjektu typu právnická osoba musí být kmenová část DIČ tvořena IČ nebo vlastním číslem plátce.</xs:documentation>
                     </xs:annotation>
                     <xs:simpleType>
                       <xs:restriction base="xs:string">
@@ -885,7 +885,7 @@ prvních deset znaků jsou číslice nebo velká písmena nebo "+" nebo "*", pos
                   </xs:attribute>
                   <xs:attribute name="dic_odb" use="required">
                     <xs:annotation>
-                      <xs:documentation>(kmenová část bez mezer, pouze číselná část), povinný. Nesmí být uvedeno vlastní DIČ.</xs:documentation>
+                      <xs:documentation>(kmenová část bez mezer, pouze číselná část), povinný. Nesmí být uvedeno vlastní DIČ. U daňového subjektu typu fyzická osoba musí být kmenová část DIČ tvořena RČ nebo vlastním číslem plátce. U daňového subjektu typu právnická osoba musí být kmenová část DIČ tvořena IČ nebo vlastním číslem plátce.</xs:documentation>
                     </xs:annotation>
                     <xs:simpleType>
                       <xs:restriction base="xs:string">
@@ -995,13 +995,29 @@ prvních deset znaků jsou číslice nebo velká písmena nebo "+" nebo "*", pos
                   </xs:attribute>
                   <xs:attribute name="zdph_44" use="required">
                     <xs:annotation>
-                      <xs:documentation>Příznak opravy u nedobytné pohledávky. Nabývá hodnot:
+                      <xs:documentation>Je-li vybráno, jedná se o označení vybraných druhů oprav základu daně nebo výše daně podle zákona&lt;br&gt;
+o DPH. Pole se použije zejména v případě oprav nedobytných pohledávek podle § 46 a násl. zákona o&lt;br&gt;
+DPH, případně oprav výše daně podle § 44 zákona o DPH ve znění do 31. 3. 2019. Rovněž se použije v&lt;br&gt;
+případech, kdy se jedná o opravu základu daně osobou povinnou k dani, která přestala být plátcem&lt;br&gt;
+nebo identifikovanou osobou podle § 42a zákona o DPH. U nedobytné pohledávky se podle § 46 a&lt;br&gt;
+násl. zákona o DPH postupuje tehdy, pokud skutečnosti rozhodné pro provedení opravy základu daně&lt;br&gt;
+a daně (např. zahájení exekuce nebo insolvenčního řízení) nastaly od 1. 4. 2019, a to i tehdy, bylo-li&lt;br&gt;
+původní zdanitelné plnění uskutečněno před tímto datem. Podle § 44 zákona o DPH se u opravy výše&lt;br&gt;
+daně u pohledávek za dlužníky v insolvenčním řízení postupuje pouze tehdy, pokud související&lt;br&gt;
+insolvenční řízení, ve kterém soud rozhodl o prohlášení konkursu na majetek dlužníka, bylo zahájeno&lt;br&gt;
+před 1. 4. 2019. Příznak opravy nabývá hodnot:
 					&lt;ul&gt;
-					&lt;li&gt;N – nejedná se o opravu nedobytné pohledávky &lt;/li&gt;
-					&lt;li&gt;P – jedná se o opravu podle § 46 a násl. ZDPH&lt;/li&gt;
-					&lt;li&gt;A – jedná se o opravu podle § 44 ZDPH ve znění do 31.3.2019			
-					 &lt;/li&gt;
-					&lt;/ul&gt;</xs:documentation>
+					&lt;li&gt;N – nejedná se o vybranou opravu dle § 42a, § 46fa, § 46 odst. 1 písm. i), § 46 a násl. ani o opravu dle § 44 ve znění do 31. 3. 2019&lt;/li&gt;
+					&lt;li&gt;P – jedná se o opravu nedobytné pohledávky podle § 46 a násl., ale nejedná se o opravu podle § 46fa ani § 46 odst. 1 písm. i)&lt;/li&gt;
+					&lt;li&gt;A – jedná se o opravu výše daně u pohledávek za dlužníky v insolvenčním řízení podle § 44 ve znění do 31. 3. 2019&lt;/li&gt;
+					&lt;li&gt;L – jedná se o opravu u osoby povinné k dani, která přestala být plátcem podle § 42a&lt;/li&gt;
+					&lt;li&gt;F – jedná se o opravu nedobytné pohledávky v případě, kdy věřitel přestal být plátcem podle § 46fa&lt;/li&gt;
+					&lt;li&gt;S – jedná se o opravu nedobytné pohledávky u drobných pohledávek podle § 46 odst. 1 písm. i)&lt;/li&gt;
+					&lt;/ul&gt;
+Upozornění: Tento popis se použije pro kontrolní hlášení podaná za období od 1. 1. 2027. Pro&lt;br&gt;
+kontrolní hlášení podaná za období před 1. 1. 2027 se položka „ONP“ vyplňuje podle pokynů platných&lt;br&gt;
+pro příslušné období, tj. s vyplněním hodnot pouze v rozsahu „N“, „P“ nebo „A“.&lt;br&gt;
+					</xs:documentation>
                     </xs:annotation>
                     <xs:simpleType>
                       <xs:restriction base="xs:string">
@@ -1098,7 +1114,7 @@ prvních deset znaků jsou číslice nebo velká písmena nebo "+" nebo "*", pos
                   <xs:attribute name="dic_dod" use="required">
                     <xs:annotation>
                       <xs:documentation>Vyplňte kmenovou část daňového identifikačního čísla dodavatele (pouze číselná část). Vyplnění tohoto údaje je pro další zpracování nezbytné. 
-Nesmí být uvedeno DIČ subjektu, za který je KH podáváno.</xs:documentation>
+Nesmí být uvedeno DIČ subjektu, za který je KH podáváno. U daňového subjektu typu fyzická osoba musí být kmenová část DIČ tvořena RČ nebo vlastním číslem plátce. U daňového subjektu typu právnická osoba musí být kmenová část DIČ tvořena IČ nebo vlastním číslem plátce.</xs:documentation>
                     </xs:annotation>
                     <xs:simpleType>
                       <xs:restriction base="xs:string">
@@ -1224,7 +1240,7 @@ Pro popis číselníku Kód předmětů plnění klikněte &lt;a href="https://m
                   <xs:attribute name="dic_dod" use="required">
                     <xs:annotation>
                       <xs:documentation>Vyplňte kmenovou část daňového identifikačního čísla dodavatele (pouze číselná část). Vyplnění tohoto údaje je pro další zpracování nezbytné. 
-Nesmí být uvedeno DIČ subjektu, za který je KH podáváno.</xs:documentation>
+Nesmí být uvedeno DIČ subjektu, za který je KH podáváno. U daňového subjektu typu fyzická osoba musí být kmenová část DIČ tvořena RČ nebo vlastním číslem plátce. U daňového subjektu typu právnická osoba musí být kmenová část DIČ tvořena IČ nebo vlastním číslem plátce.</xs:documentation>
                     </xs:annotation>
                     <xs:simpleType>
                       <xs:restriction base="xs:string">
@@ -1331,12 +1347,28 @@ Nesmí být uvedeno DIČ subjektu, za který je KH podáváno.</xs:documentation
                   </xs:attribute>
                   <xs:attribute name="zdph_44" use="required">
                     <xs:annotation>
-                      <xs:documentation>Příznak opravy u nedobytné pohledávky. Nabývá hodnot:
+                      <xs:documentation>Je-li vybráno, jedná se o opravu odpočtu daně na vstupu v případě nedobytné pohledávky&lt;br&gt;
+nebo pohledávky po splatnosti podle § 74b zákona o DPH ve znění od 1.1.2025. Rovněž platí pro&lt;br&gt;
+opravy odpočtu daně v návaznosti na nedobytné pohledávky podle § 74a zákona o DPH ve znění do&lt;br&gt;
+31. 12. 2024, případně pro opravy odpočtu daně v návaznosti na opravy výše daně podle § 44 zákona&lt;br&gt;
+o DPH ve znění do 31. 3. 2019. Pole se dále použije v případech, kdy se jedná o opravu odpočtu daně&lt;br&gt;
+u osoby povinné k dani, která přestala být plátcem podle § 74a zákona o DPH. U nedobytné&lt;br&gt;
+pohledávky se podle § 74b zákona o DPH, případně podle § 74a zákona o DPH ve znění do 31. 12.&lt;br&gt;
+2024, postupuje tehdy, pokud skutečnosti rozhodné pro provedení opravy nastaly od 1. 4. 2019, a to i&lt;br&gt;
+tehdy, bylo-li původní zdanitelné plnění uskutečněno před tímto datem. Podle § 44 zákona o DPH se&lt;br&gt;
+postupuje pouze tehdy, pokud insolvenční řízení, ve kterém soud rozhodl o prohlášení konkursu na&lt;br&gt;
+majetek dlužníka, bylo zahájeno před 1. 4. 2019. Příznak opravy nabývá hodnot:
 					&lt;ul&gt;
-						&lt;li&gt;N – nejedná se o opravu nedobytné pohledávky&lt;/li&gt;
-					&lt;li&gt;P – jedná se o opravu podle § 74b ZDPH (§ 74a ZDPH ve znění do 31.12.2024)&lt;/li&gt;
-					&lt;li&gt;A – jedná se o opravu podle § 44 ZDPH ve znění do 31.3.2019				&lt;/li&gt;
+					&lt;li&gt;N – nejedná se o vybranou opravu odpočtu daně dle § 74a, § 74b odst. 3 a 4, § 74b ani o opravu dle § 44 ve znění do 31. 3. 2019&lt;/li&gt;
+					&lt;li&gt;P – jedná se o opravu odpočtu daně v návaznosti na opravu nedobytné pohledávky podle § 74b (dříve § 74a ve znění do 31. 12. 2024), nejedná se však o pohledávku po splatnosti podle § 74b odst. 3 a 4&lt;/li&gt;
+					&lt;li&gt;A – jedná se o opravu odpočtu daně v návaznosti na opravu výše daně u pohledávek za dlužníky v insolvenčním řízení podle § 44 ve znění do 31. 3. 2019&lt;/li&gt;
+					&lt;li&gt;L – jedná se o opravu odpočtu daně u osoby povinné k dani, která přestala být plátcem podle § 74a&lt;/li&gt;
+					&lt;li&gt;S – jedná se o opravu odpočtu daně v případě pohledávky po splatnosti podle § 74b odst. 3 a 4&lt;/li&gt;
 					&lt;/ul&gt;
+Upozornění: Tento popis se použije pro kontrolní hlášení podaná za období od 1. 1. 2027. Pro&lt;br&gt;
+kontrolní hlášení podaná za období před 1. 1. 2027 se položka „ONP“ vyplňuje podle pokynů platných&lt;br&gt;
+pro příslušné období, tj. s vyplněním hodnot pouze v rozsahu „N“, „P“ nebo „A“.&lt;br&gt;
+
 					</xs:documentation>
                     </xs:annotation>
                     <xs:simpleType>

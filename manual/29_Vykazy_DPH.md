@@ -511,9 +511,17 @@ i kód členského státu prázdný.
 V `Systém → Číselníky → Klasifikace DPH` lze u vlastního kódu nastavit:
 
 - režim KH `0` (běžný), `1` (cestovní služba § 89) nebo `2` (použité zboží § 90),
-- příznak `P` pro opravu nedobytné pohledávky dle § 46 / § 74b.
+- `P` pro nedobytnou pohledávku (§ 46 a násl.) nebo související opravu odpočtu (§ 74b),
+- `A` pro insolvenční opravu podle § 44 ve znění účinném do 31. 3. 2019,
+- `L` pro opravu při ukončení registrace k DPH (§ 42a nebo § 74a),
+- `F` pro opravu nedobytné pohledávky, pokud věřitel přestal být plátcem (§ 46fa, pouze A.4),
+- `S` pro drobnou pohledávku (§ 46 odst. 1 písm. i), A.4) nebo závazek po splatnosti (§ 74b odst. 3 a 4, B.2).
 
 Hodnoty se přenesou do `VetaA4.kod_rezim_pl` a `VetaA4/VetaB2.zdph_44`.
+Vybrané opravy se vykazují jednotlivě bez ohledu na limit 10 000 Kč a vyžadují
+české DIČ protistrany. Příznaky `L`, `F` a `S` se používají pro vykazovaná období
+od ledna 2027, včetně opravných a následných hlášení. Pro starší období se používají
+jen `N`, `P` a `A`.
 U vystaveného dobropisu, který snižuje daň, přiznání zároveň připomene ověření
 data doručení opravného daňového dokladu podle § 42 ZDPH.
 

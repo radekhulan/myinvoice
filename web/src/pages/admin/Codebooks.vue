@@ -463,7 +463,7 @@ const vatClsDraft = reactive({
   vat_rate: null as number | null,
   is_reverse_charge: false,
   kh_regime_code: '' as '' | '0' | '1' | '2',
-  kh_bad_debt: '' as '' | 'N' | 'P',
+  kh_bad_debt: '' as '' | NonNullable<VatClassification['kh_bad_debt']>,
   display_order: 100,
   archived: false,
 })
@@ -1324,6 +1324,8 @@ watch(tab, (newTab) => {
               <input v-model.number="taxModel.social_min_base_secondary" type="number" class="mt-0.5 h-8 w-full px-2 border border-neutral-300 rounded text-sm font-mono" /></label>
             <label class="block"><span class="text-xs text-neutral-500">{{ t('codebooks.tax_f_social_sec_threshold') }}</span>
               <input v-model.number="taxModel.social_secondary_participation_threshold" type="number" class="mt-0.5 h-8 w-full px-2 border border-neutral-300 rounded text-sm font-mono" /></label>
+            <label v-if="taxModel.social_max_base !== undefined" class="block"><span class="text-xs text-neutral-500">{{ t('codebooks.tax_f_social_max') }}</span>
+              <input v-model.number="taxModel.social_max_base" type="number" min="0" class="mt-0.5 h-8 w-full px-2 border border-neutral-300 rounded text-sm font-mono" /></label>
             <label class="block"><span class="text-xs text-neutral-500">{{ t('codebooks.tax_f_health_min') }}</span>
               <input v-model.number="taxModel.health_min_base" type="number" class="mt-0.5 h-8 w-full px-2 border border-neutral-300 rounded text-sm font-mono" /></label>
           </div>
@@ -1339,6 +1341,10 @@ watch(tab, (newTab) => {
               <input v-model.number="taxModel.credit_spouse" type="number" class="mt-0.5 h-8 w-full px-2 border border-neutral-300 rounded text-sm font-mono" /></label>
             <label v-for="i in 3" :key="i" class="block"><span class="text-xs text-neutral-500">{{ t('codebooks.tax_f_child', { n: i }) }}</span>
               <input v-model.number="taxModel.child_credits[i - 1]" type="number" class="mt-0.5 h-8 w-full px-2 border border-neutral-300 rounded text-sm font-mono" /></label>
+            <label v-if="taxModel.child_bonus_min_income !== undefined" class="block"><span class="text-xs text-neutral-500">{{ t('codebooks.tax_f_child_bonus_income') }}</span>
+              <input v-model.number="taxModel.child_bonus_min_income" type="number" min="0" class="mt-0.5 h-8 w-full px-2 border border-neutral-300 rounded text-sm font-mono" /></label>
+            <label v-if="taxModel.child_bonus_min !== undefined" class="block"><span class="text-xs text-neutral-500">{{ t('codebooks.tax_f_child_bonus_min') }}</span>
+              <input v-model.number="taxModel.child_bonus_min" type="number" min="0" class="mt-0.5 h-8 w-full px-2 border border-neutral-300 rounded text-sm font-mono" /></label>
           </div>
         </div>
 
@@ -1457,6 +1463,10 @@ watch(tab, (newTab) => {
                 <option value="">{{ t('vat_classifications.kh_default') }}</option>
                 <option value="N">N — {{ t('vat_classifications.kh_bad_debt_no') }}</option>
                 <option value="P">P — {{ t('vat_classifications.kh_bad_debt_yes') }}</option>
+                <option value="A">A — {{ t('vat_classifications.kh_correction_legacy') }}</option>
+                <option value="L">L — {{ t('vat_classifications.kh_correction_deregistration') }}</option>
+                <option value="F">F — {{ t('vat_classifications.kh_correction_former_creditor') }}</option>
+                <option value="S">S — {{ t('vat_classifications.kh_correction_small_or_overdue') }}</option>
               </select>
             </div>
           </div>

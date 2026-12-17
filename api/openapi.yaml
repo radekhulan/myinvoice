@@ -3802,12 +3802,23 @@ paths:
       summary: Náhled Kontrolního hlášení (DPHKH1) — vždy měsíční
       description: |
         Kontrolní hlášení se podává **vždy měsíčně**, i pro kvartální plátce DPH.
+        Náhled uvádí vybrané chyby klasifikace oprav v correction_errors a ve warnings.
       parameters:
         - $ref: '#/components/parameters/SupplierIdHeader'
         - { in: query, name: year,  required: true, schema: { type: integer } }
         - { in: query, name: month, required: true, schema: { type: integer, minimum: 1, maximum: 12 } }
       responses:
-        '200': { description: 'Summary s counts sekcí A.1/A.2/A.4/A.5/B.1/B.2/B.3 + warnings[] + missing[] (chybějící XSD-povinná pole identifikace; náhled se neblokuje, stažení XML vrátí 422)' }
+        '200':
+          description: Náhled s počty položek, upozorněními a chybami blokujícími XML
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  summary: { type: object }
+                  warnings: { type: array, items: { type: string } }
+                  missing: { type: array, items: { type: object } }
+                  correction_errors: { type: array, items: { type: string } }
         '403': { description: Pouze admin/accountant }
 
   /api/v1/reports/dphkh1:
@@ -3828,7 +3839,10 @@ paths:
           content:
             application/xml: {}
         '400': { description: Neplatná forma podání nebo chybějící/neplatné d_zjist }
-        '422': { description: 'epo_identity_incomplete — chybí XSD-povinná EPO identifikace (kód FÚ, DIČ, typ poplatníka); tělo obsahuje missing[] a settings_url' }
+        '422':
+          description: >-
+            Chybějící identifikace EPO plátce (epo_identity_incomplete), chybějící kurz
+            (exchange_rate_missing) nebo chybná klasifikace či DIČ u opravy (kh_correction_invalid).
 
   /api/v1/reports/dphshv/preview:
     get:
@@ -4062,7 +4076,7 @@ paths:
         - { in: query, name: include_archived, schema: { type: boolean } }
       responses:
         '200':
-          description: List kódů (globální seed + tenant overrides)
+          description: Klasifikační kódy včetně příznaků oprav pro KH od roku 2027 (globální a vlastní).
           content:
             application/json:
               schema:
@@ -5018,6 +5032,7 @@ paths:
         Uzavřený rok → `mode: retrospective` (srovnání režimů na skutečném příjmu +
         YoY). Běžící rok → `mode: forecast` (YTD příjem + projekce a sledování limitů
         DPH/paušál). Vrací `profile`, `constants`, `available_years`, `is_vat_payer`.
+        Přepínač dostupných let nabízí i příští rok, pokud má vlastní daňové konstanty.
       parameters:
         - $ref: '#/components/parameters/SupplierIdHeader'
         - { in: query, name: year, schema: { type: integer }, description: 'Default = aktuální rok' }
@@ -5580,8 +5595,10 @@ components:
           description: VetaA4.kod_rezim_pl — běžné plnění, cestovní služba §89 nebo použité zboží §90.
         kh_bad_debt:
           type: [string, 'null']
-          enum: [N, P, null]
-          description: VetaA4/VetaB2.zdph_44 — běžné plnění nebo oprava nedobytné pohledávky.
+          enum: [N, P, A, L, F, S, null]
+          description: >-
+            Druh opravy VetaA4/VetaB2.zdph_44. Hodnoty L, F a S se vykazují od období
+            2027. F lze nastavit jen pro vydané doklady (direction sale).
         display_order: { type: integer }
         archived: { type: boolean }
     VatClassificationCreate:
@@ -5633,11 +5650,12 @@ components:
         is_override:
           type: boolean
           description: true = přepsáno administrátorem, false = výchozí konstanty
+        data: { $ref: '#/components/schemas/TaxConstantsInput' }
     TaxConstantsInput:
       type: object
       description: |
         Daňové konstanty pro rok. Lze poslat ploše nebo zabaleně v `{ "data": {...} }`.
-        Všechny skalární klíče jsou povinné; vnořené struktury musí být objekty/pole.
+        Povinné klíče jsou uvedeny v seznamu required. Vnořené struktury musí být objekty nebo pole.
       required:
         - credit_taxpayer
         - credit_spouse
@@ -5674,6 +5692,9 @@ components:
         health_assessment_pct: { type: number }
         social_min_base_main: { type: number }
         social_min_base_secondary: { type: number }
+        social_max_base: { type: number, minimum: 0, description: Maximální roční vyměřovací základ sociálního pojištění }
+        child_bonus_min_income: { type: number, minimum: 0, description: Minimální roční příjem pro daňový bonus na děti }
+        child_bonus_min: { type: number, minimum: 0, description: Minimální přiznatelná výše bonusu na děti }
         social_secondary_participation_threshold: { type: number, description: Rozhodná částka (zisk) pro povinnou účast na důch. pojištění u vedlejší SVČ }
         health_min_base: { type: number }
         mortgage_cap: { type: number, description: Strop odpočtu úroků z hypotéky }

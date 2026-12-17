@@ -68,6 +68,7 @@ final class KontrolniHlaseniAction
         return Json::ok($response, [
             'summary'  => $result['summary'],
             'missing'  => $epo['missing'],
+            'correction_errors' => $result['correction_errors'],
             // Doporučená pole (ÚzP, e-mail, opr_*, telefon…) jen varují.
             'warnings' => array_merge($result['warnings'], $epo['warnings']),
         ]);
@@ -112,6 +113,9 @@ final class KontrolniHlaseniAction
             }
         } catch (\Throwable $e) {
             return Json::error($response, 'build_failed', $e->getMessage(), 500);
+        }
+        if ($result['correction_errors'] !== []) {
+            return Json::error($response, 'kh_correction_invalid', implode(' ', $result['correction_errors']), 422);
         }
         $userId = (int) ($user['id'] ?? 0);
         $ip = $this->ipMatcher->clientIpFromRequest($request->getServerParams());

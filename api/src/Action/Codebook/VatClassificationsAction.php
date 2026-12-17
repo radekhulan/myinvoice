@@ -120,8 +120,11 @@ final class VatClassificationsAction
         }
         if (array_key_exists('kh_bad_debt', $body)
             && $body['kh_bad_debt'] !== null
-            && !in_array($body['kh_bad_debt'], ['N', 'P'], true)) {
-            return 'kh_bad_debt musí být N|P nebo null.';
+            && !in_array($body['kh_bad_debt'], VatClassificationRepository::KH_CORRECTION_FLAGS, true)) {
+            return 'kh_bad_debt musí být N, P, A, L, F, S nebo null.';
+        }
+        if (($body['kh_bad_debt'] ?? null) === 'F' && ($body['direction'] ?? 'both') !== 'sale') {
+            return 'kh_bad_debt F je určen pouze pro vydané doklady.';
         }
         return null;
     }

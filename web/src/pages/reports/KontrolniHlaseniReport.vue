@@ -170,9 +170,7 @@ onMounted(async () => {
           <input v-model="dZjist" type="date"
             class="h-9 px-2 border border-neutral-300 rounded-md bg-surface text-sm" />
         </label>
-        <!-- Stažení XML blokujeme jen při chybějících POVINNÝCH polích identifikace —
-             download vrací 422 a window.open by otevřel záložku se syrovým JSON. -->
-        <button type="button" @click="downloadXml" :disabled="loading || !preview || (dZjistRequired && !dZjist) || !!epoMissing?.length"
+        <button type="button" @click="downloadXml" :disabled="loading || !preview || (dZjistRequired && !dZjist) || !!epoMissing?.length || !!preview.correction_errors?.length"
           class="cursor-pointer h-9 px-4 bg-primary-600 hover:bg-primary-700 disabled:bg-neutral-300 text-white text-sm font-medium rounded-md inline-flex items-center gap-1.5">
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
           {{ t('reports.kh.download_xml') }}

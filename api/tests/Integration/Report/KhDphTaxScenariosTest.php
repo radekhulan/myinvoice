@@ -1773,6 +1773,68 @@ final class KhDphTaxScenariosTest extends TestCase
         $this->assertSame('P', (string) $kh->VetaB2[0]['zdph_44']);
     }
 
+    public function testKh2027ReportsNewCorrectionsAsDetailsForTheirPeriod(): void
+    {
+        $this->insertVatClassification('A4-L', 'sale', '1', 'A.4', 21.0, null, 'L');
+        $this->insertVatClassification('A4-F', 'sale', '1', 'A.4', 21.0, null, 'F');
+        $this->insertVatClassification('A4-S', 'sale', '1', 'A.4', 21.0, null, 'S');
+        $this->insertVatClassification('B2-L', 'purchase', '40', 'B.2', 21.0, null, 'L');
+        $this->insertVatClassification('B2-S', 'purchase', '40', 'B.2', 21.0, null, 'S');
+        $customer = $this->client('Odběratel test oprav', $this->czId, 'CZ45454545', customer: true);
+        $vendor = $this->client('Dodavatel test oprav', $this->czId, 'CZ56565656', vendor: true);
+        $items = [[-100, -21, 21]];
+
+        foreach (['A4-L', 'A4-F', 'A4-S'] as $code) {
+            $this->sale($code, $customer, $code, false, '2027-01-10', '2027-01-10', $items);
+        }
+        foreach (['B2-L', 'B2-S'] as $code) {
+            $this->purchase($code, $vendor, $code, false, 'invoice', '2027-01-10', '2027-01-10', $items);
+        }
+        $this->sale('LEGACY-S', $customer, 'A4-S', false, '2026-12-10', '2026-12-10', $items);
+        $this->purchase('LEGACY-S', $vendor, 'B2-S', false, 'invoice', '2026-12-10', '2026-12-10', $items);
+
+        $result = $this->kh->build($this->supplierId, 2027, 1);
+        $kh = (new \SimpleXMLElement($result['xml']))->DPHKH1;
+        self::assertSame([], $result['correction_errors']);
+        $flags = static function (\SimpleXMLElement $rows): array {
+            $flags = [];
+            foreach ($rows as $row) {
+                $flags[] = (string) $row['zdph_44'];
+            }
+            sort($flags);
+            return $flags;
+        };
+        self::assertSame(['F', 'L', 'S'], $flags($kh->VetaA4));
+        self::assertSame(['L', 'S'], $flags($kh->VetaB2));
+        self::assertCount(0, $kh->VetaA5);
+        self::assertCount(0, $kh->VetaB3);
+        $dom = new \DOMDocument();
+        self::assertTrue($dom->loadXML($result['xml']));
+        self::assertTrue($dom->schemaValidate(dirname(__DIR__, 3) . '/xsd/dphkh1.xsd'));
+
+        $legacy = (new \SimpleXMLElement($this->kh->build($this->supplierId, 2026, 12, form: 'N', dZjist: '08.01.2027')['xml']))->DPHKH1;
+        self::assertSame(['P'], $flags($legacy->VetaA4));
+        self::assertSame(['P'], $flags($legacy->VetaB2));
+    }
+
+    public function testKh2027CorrectionWithoutCzechVatIdCannotBeSummarized(): void
+    {
+        $this->insertVatClassification('B2-S', 'purchase', '40', 'B.2', 21.0, null, 'S');
+        $vendor = $this->client('Dodavatel bez DIČ', $this->czId, null, vendor: true);
+        $this->purchase('S-MISSING-DIC', $vendor, 'B2-S', false, 'invoice', '2027-01-10', '2027-01-10', [[-100, -21, 21]]);
+
+        $result = $this->kh->build($this->supplierId, 2027, 1);
+        self::assertSame(0, $result['summary']['b3_count_aggregated']);
+        self::assertCount(1, $result['correction_errors']);
+        self::assertStringContainsString('S-MISSING-DIC', $result['correction_errors'][0]);
+
+        $book = $this->book->build($this->supplierId, 2027, 1);
+        $rows = array_merge(...array_column($book['sections'], 'rows'));
+        $correction = array_values(array_filter($rows, static fn (array $row): bool => $row['original_doc_number'] === 'S-MISSING-DIC'));
+        self::assertCount(1, $correction);
+        self::assertNull($correction[0]['kh_section']);
+    }
+
     public function testKhRejectsMixedSpecialAttributesOnOneDocument(): void
     {
         $this->insertVatClassification('T90M', 'sale', '1', 'A.4', 21.0, '2', null);

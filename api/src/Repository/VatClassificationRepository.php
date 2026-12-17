@@ -15,6 +15,7 @@ use PDO;
  */
 final class VatClassificationRepository
 {
+    public const KH_CORRECTION_FLAGS = ['N', 'P', 'A', 'L', 'F', 'S'];
     public function __construct(private readonly Connection $db) {}
 
     /**
@@ -73,7 +74,7 @@ final class VatClassificationRepository
             isset($data['vat_rate']) ? (float) $data['vat_rate'] : null,
             !empty($data['is_reverse_charge']) ? 1 : 0,
             in_array($data['kh_regime_code'] ?? null, ['0', '1', '2'], true) ? $data['kh_regime_code'] : null,
-            in_array($data['kh_bad_debt'] ?? null, ['N', 'P'], true) ? $data['kh_bad_debt'] : null,
+            in_array($data['kh_bad_debt'] ?? null, self::KH_CORRECTION_FLAGS, true) ? $data['kh_bad_debt'] : null,
             (int) ($data['display_order'] ?? 100),
         ]);
         return (int) $pdo->lastInsertId();
@@ -103,7 +104,7 @@ final class VatClassificationRepository
             isset($data['vat_rate']) ? (float) $data['vat_rate'] : null,
             !empty($data['is_reverse_charge']) ? 1 : 0,
             in_array($data['kh_regime_code'] ?? null, ['0', '1', '2'], true) ? $data['kh_regime_code'] : null,
-            in_array($data['kh_bad_debt'] ?? null, ['N', 'P'], true) ? $data['kh_bad_debt'] : null,
+            in_array($data['kh_bad_debt'] ?? null, self::KH_CORRECTION_FLAGS, true) ? $data['kh_bad_debt'] : null,
             (int) ($data['display_order'] ?? 100),
             !empty($data['archived']) ? 1 : 0,
             $id,

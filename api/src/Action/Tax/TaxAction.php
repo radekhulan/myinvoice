@@ -9,6 +9,7 @@ use MyInvoice\Infrastructure\Database\Connection;
 use MyInvoice\Middleware\SupplierScopeMiddleware;
 use MyInvoice\Repository\TaxConstantsRepository;
 use MyInvoice\Repository\TaxProfileRepository;
+use MyInvoice\Service\Tax\TaxConstants;
 use MyInvoice\Service\Tax\TaxOptimizer;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -151,6 +152,9 @@ final class TaxAction
      */
     private function ytd(array $monthly, int $year, int $currentYear, int $currentMonth): array
     {
+        if ($year > $currentYear) {
+            return [0.0, 0];
+        }
         $elapsed = $year < $currentYear ? 12 : max(1, $currentMonth - 1);
         $ytd = 0.0;
         for ($m = 1; $m <= $elapsed; $m++) {
@@ -188,13 +192,18 @@ final class TaxAction
     }
 
     /**
-     * Roky pro přepínač: roky s fakturami sjednocené s aktuálním a minulým rokem.
+     * Vedle historie nabízí příští rok, pokud už má vlastní daňové konstanty.
      * @return list<int>
      */
     private function availableYears(int $sid, int $currentYear): array
     {
         $years = $this->profiles->incomeYears($sid);
-        foreach ([$currentYear, $currentYear - 1] as $y) {
+        $choices = [$currentYear, $currentYear - 1];
+        $nextYear = $currentYear + 1;
+        if (in_array($nextYear, TaxConstants::availableYears(), true) || $this->constants->override($nextYear) !== null) {
+            $choices[] = $nextYear;
+        }
+        foreach ($choices as $y) {
             if (!in_array($y, $years, true)) {
                 $years[] = $y;
             }

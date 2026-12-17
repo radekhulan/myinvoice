@@ -50,16 +50,22 @@ final class OverdueDateBoundaryTest extends TestCase
         $this->pdo->beginTransaction();
         $sourceId = (int) $this->pdo->query('SELECT MIN(id) FROM supplier')->fetchColumn();
         self::assertGreaterThan(0, $sourceId, 'Spusť ci-seed.php pro syntetické testovací číselníky.');
-        $currencyId = (int) $this->pdo->query("SELECT MIN(id) FROM currencies WHERE code = 'CZK'")->fetchColumn();
         $userId = (int) $this->pdo->query('SELECT MIN(id) FROM users')->fetchColumn();
         $countryId = (int) $this->pdo->query("SELECT id FROM countries WHERE iso2 = 'CZ'")->fetchColumn();
         $this->pdo->prepare(
             "INSERT INTO supplier (company_name, street, city, zip, country_id, email,
                 default_currency_id, default_vat_rate_id)
              SELECT 'Test hranice splatnosti', 'Testovací 1', 'Praha', '11000', ?, 'due@example.test',
-                ?, default_vat_rate_id FROM supplier WHERE id = ?"
-        )->execute([$countryId, $currencyId, $sourceId]);
+                default_currency_id, default_vat_rate_id FROM supplier WHERE id = ?"
+        )->execute([$countryId, $sourceId]);
         $this->supplierId = (int) $this->pdo->lastInsertId();
+        $this->pdo->prepare(
+            "INSERT INTO currencies (supplier_id, code, label, symbol, name_cs, name_en, decimals, is_active, is_default)
+             VALUES (?, 'CZK', 'CZK', 'Kč', 'Česká koruna', 'Czech Koruna', 2, 1, 1)"
+        )->execute([$this->supplierId]);
+        $currencyId = (int) $this->pdo->lastInsertId();
+        $this->pdo->prepare('UPDATE supplier SET default_currency_id = ? WHERE id = ?')
+            ->execute([$currencyId, $this->supplierId]);
         $this->pdo->prepare(
             "INSERT INTO clients (supplier_id, company_name, street, city, zip, main_email,
                 country_id, currency_default_id, is_customer, is_vendor)
