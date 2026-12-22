@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Nové modely Claude pro AI extrakci.** Výchozí je Haiku 5.5, na výběr jsou dále Sonnet 5.6 a Opus 5.6. Slabý výsledek z Haiku se opakuje se Sonnetem 5.6. Migrace 0155 převede dosud uložené modely na jejich nástupce. Dlouhé doklady mají vyšší limit výstupu a useknutá nebo odmítnutá odpověď se hlásí srozumitelně.
+
 ## [4.60.0] - 2026-12-17
 
 ### Added
