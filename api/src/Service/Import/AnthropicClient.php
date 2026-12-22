@@ -12,14 +12,12 @@ use Psr\Log\LoggerInterface;
 /**
  * Anthropic Claude API client pro AI extraction z PDF faktur.
  *
- * BYOK — per-tenant API klíč (uživatel platí sám). Default model:
- * claude-haiku-4-5 (~$0.001/faktura), pro lepší kvalitu lze přepnout
- * na Sonnet 4.6 (~$0.005/faktura).
+ * BYOK — per-tenant API klíč (uživatel platí sám). Výchozí model je
+ * {@see self::DEFAULT_MODEL}, slabý výsledek se opakuje s {@see self::STRONGER_MODEL}.
  *
- * Cena za extrakci PDF s ~5 řádkami:
- *   Haiku 4.5:  ~3000 input tokens (PDF base64) + ~500 output tokens
- *               = $0.0006 input + $0.0025 output = ~$0.003
- *   Sonnet 4.6: ~$0.012 (4× dráž)
+ * Modely generace 5 přemýšlejí i bez vyžádání: odpověď může začínat blokem
+ * `thinking` a přemýšlení se počítá do `max_tokens`. Proto se text čte podle typu
+ * bloku ({@see self::responseText()}) a krátké limity se zvedají v postWithRetry().
  *
  * Strict JSON output přes structured response — anti-hallucination.
  */
@@ -27,8 +25,21 @@ final class AnthropicClient
 {
     private const API_URL = 'https://api.anthropic.com/v1/messages';
     private const API_VERSION = '2023-06-01';
-    private const TIMEOUT = 120; // PDF extraction trvá 10-30s typicky
+    public const DEFAULT_MODEL = 'claude-haiku-5-5';
+    public const STRONGER_MODEL = 'claude-sonnet-5-6';
+    /** Modely nabízené v nastavení, od nejlevnějšího. */
+    public const MODELS = [
+        self::DEFAULT_MODEL,
+        self::STRONGER_MODEL,
+        'claude-opus-5-6',
+    ];
+    private const TIMEOUT = 300; // typicky 10-30s, dlouhý doklad i přes 2 minuty
+    // Do limitu se počítá i přemýšlení; dlouhá faktura by se s 4096 usekla uprostřed JSON.
+    private const EXTRACTION_MAX_TOKENS = 16384;
+    // Minimum pro modely, které přemýšlejí — jinak krátká odpověď skončí před textem.
+    private const THINKING_MIN_MAX_TOKENS = 4000;
     private const MAX_PDF_BYTES = 32 * 1024 * 1024; // 32 MiB hard limit (Anthropic limit)
+    private const TRUNCATED_ERROR = 'Claude nestihl vrátit celý doklad, má nejspíš příliš mnoho položek.';
     private const MAX_RETRIES = 3;
     private const MAX_RETRY_SLEEP = 65; // seconds — pokrývá 1-minute token bucket reset
     // Throttle: pokud `remaining_input_tokens` z headerů klesne pod tuto hranici,
@@ -45,8 +56,9 @@ final class AnthropicClient
         private readonly Connection $db,
         private readonly SecretEncryption $crypto,
         private readonly LoggerInterface $logger,
+        ?Client $http = null,
     ) {
-        $this->http = new Client([
+        $this->http = $http ?? new Client([
             'timeout' => self::TIMEOUT,
             'http_errors' => false,
         ]);
@@ -71,14 +83,14 @@ final class AnthropicClient
         }
         return [
             'api_key'       => $key,
-            'default_model' => (string) ($row['anthropic_default_model'] ?? 'claude-haiku-4-5'),
+            'default_model' => (string) ($row['anthropic_default_model'] ?? self::DEFAULT_MODEL),
         ];
     }
 
     public function setCredentials(int $supplierId, string $apiKey, ?string $defaultModel = null): void
     {
         $enc = $apiKey === '' ? null : $this->crypto->encrypt($apiKey);
-        $model = $defaultModel ?: 'claude-haiku-4-5';
+        $model = $defaultModel ?: self::DEFAULT_MODEL;
         $this->db->pdo()->prepare(
             'UPDATE supplier SET anthropic_api_key_enc = ?, anthropic_default_model = ?
               WHERE id = ?'
@@ -124,7 +136,7 @@ final class AnthropicClient
      *   1. PDF → base64
      *   2. Strict system prompt s JSON schema definicí
      *   3. POST /messages s document content block (type=document, source.type=base64, source.data=...)
-     *   4. Parse response.content[0].text jako JSON
+     *   4. Parse textového bloku odpovědi jako JSON
      *   5. Validate proti hallucinations (caller zodpovědný)
      *
      * @return array{ok:bool, data?:array<string,mixed>, error?:string, model?:string, usage?:array<string,int>}
@@ -429,7 +441,7 @@ EOT;
         try {
             ['code' => $code, 'body' => $body] = $this->postWithRetry([
                 'model' => $model,
-                'max_tokens' => 4096,
+                'max_tokens' => self::EXTRACTION_MAX_TOKENS,
                 'system' => $systemPrompt,
                 'messages' => [[
                     'role' => 'user',
@@ -455,7 +467,7 @@ EOT;
             }
 
             // Parse Claude's text response
-            $text = (string) ($body['content'][0]['text'] ?? '');
+            $text = self::responseText($body);
             if ($text === '') {
                 return ['ok' => false, 'error' => 'Prázdná odpověď od Claude'];
             }
@@ -463,6 +475,9 @@ EOT;
             $text = preg_replace('/^```(?:json)?\s*|\s*```\s*$/m', '', $text);
             $data = json_decode((string) $text, true);
             if (!is_array($data)) {
+                if (($body['stop_reason'] ?? null) === 'max_tokens') {
+                    return ['ok' => false, 'error' => self::TRUNCATED_ERROR];
+                }
                 return ['ok' => false, 'error' => 'Claude vrátil invalid JSON: ' . substr($text, 0, 200)];
             }
 
@@ -538,7 +553,7 @@ EOT;
         try {
             ['code' => $code, 'body' => $body] = $this->postWithRetry([
                 'model'      => $model,
-                'max_tokens' => 8192,
+                'max_tokens' => self::EXTRACTION_MAX_TOKENS,
                 'system'     => $systemPrompt,
                 'messages'   => [[
                     'role'    => 'user',
@@ -552,11 +567,14 @@ EOT;
                 $msg = is_array($body) ? ($body['error']['message'] ?? 'HTTP ' . $code) : 'HTTP ' . $code;
                 return ['ok' => false, 'error' => $msg];
             }
-            $text = (string) ($body['content'][0]['text'] ?? '');
+            $text = self::responseText($body);
             if ($text === '') return ['ok' => false, 'error' => 'Prázdná odpověď od Claude'];
             $text = preg_replace('/^```(?:json)?\s*|\s*```\s*$/m', '', $text);
             $data = json_decode((string) $text, true);
             if (!is_array($data) || !isset($data['transactions']) || !is_array($data['transactions'])) {
+                if (($body['stop_reason'] ?? null) === 'max_tokens') {
+                    return ['ok' => false, 'error' => self::TRUNCATED_ERROR];
+                }
                 return ['ok' => false, 'error' => 'Claude vrátil invalid JSON: ' . substr((string) $text, 0, 200)];
             }
             $this->db->pdo()->prepare(
@@ -580,10 +598,10 @@ EOT;
      * null pokud AI fail / nemůže najít K úhradě.
      *
      * Výhody vs extractInvoice():
-     *   - max_tokens 100 místo 4096 (output ~10× kratší)
+     *   - výstupem je jediné číslo (output ~10× kratší)
      *   - jednodušší prompt (kratší input tokens)
      *   - bez tenant context bloku (pro pure total extraction nepotřebné)
-     *   - typicky 5-10× levnější per call (Haiku ~$0.0001 místo $0.001)
+     *   - typicky několikrát levnější per call
      *
      * Použití: jako AI fallback v `PdfTotalExtractor` když ISDOC + regex selžou.
      *
@@ -646,7 +664,7 @@ EOT;
                 return ['ok' => false, 'error' => $msg];
             }
 
-            $text = (string) ($body['content'][0]['text'] ?? '');
+            $text = self::responseText($body);
             $text = preg_replace('/^```(?:json)?\s*|\s*```\s*$/m', '', $text) ?? $text;
             $data = json_decode(trim($text), true);
             if (!is_array($data) || !array_key_exists('total_with_vat', $data)) {
@@ -739,7 +757,7 @@ EOT;
                 return ['ok' => false, 'error' => $msg];
             }
 
-            $text = (string) ($body['content'][0]['text'] ?? '');
+            $text = self::responseText($body);
             $text = preg_replace('/^```(?:json)?\s*|\s*```\s*$/m', '', $text) ?? $text;
             $data = json_decode(trim($text), true);
             if (!is_array($data)) {
@@ -835,6 +853,12 @@ EOT;
      */
     private function postWithRetry(array $payload, string $apiKey): array
     {
+        if (self::thinksByDefault((string) ($payload['model'] ?? ''))
+            && (int) ($payload['max_tokens'] ?? 0) < self::THINKING_MIN_MAX_TOKENS) {
+            $payload['max_tokens'] = self::THINKING_MIN_MAX_TOKENS;
+            $payload['output_config'] = ['effort' => 'low'];
+        }
+
         $this->applyThrottle();
         $attempt = 0;
         while (true) {
@@ -845,6 +869,11 @@ EOT;
             $code = $resp->getStatusCode();
             $body = json_decode((string) $resp->getBody(), true);
             $this->captureRateLimit($resp);
+
+            // Odmítnutí bezpečnostním filtrem přijde jako HTTP 200 s prázdným obsahem.
+            if ($code === 200 && is_array($body) && ($body['stop_reason'] ?? null) === 'refusal') {
+                throw new \RuntimeException('Claude odmítl doklad zpracovat (bezpečnostní filtr). Zkuste jiný model, nebo doklad zadejte ručně.');
+            }
 
             if ($code !== 429 || $attempt >= self::MAX_RETRIES) {
                 return ['code' => $code, 'body' => is_array($body) ? $body : null];
@@ -858,6 +887,28 @@ EOT;
             sleep($sleep);
             $attempt++;
         }
+    }
+
+    /** Generace 5 a novější přemýšlí, i když si o to požadavek neřekne. */
+    private static function thinksByDefault(string $model): bool
+    {
+        return preg_match('/^claude-[a-z]+-(\d+)(?:-|$)/', $model, $m) === 1 && (int) $m[1] >= 5;
+    }
+
+    /**
+     * Text odpovědi bez bloků `thinking`, které mu mohou předcházet.
+     *
+     * @param array<string,mixed>|null $body
+     */
+    private static function responseText(?array $body): string
+    {
+        $text = '';
+        foreach ((array) ($body['content'] ?? []) as $block) {
+            if (is_array($block) && ($block['type'] ?? null) === 'text' && is_string($block['text'] ?? null)) {
+                $text .= $block['text'];
+            }
+        }
+        return $text;
     }
 
     /**

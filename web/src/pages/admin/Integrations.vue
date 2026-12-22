@@ -270,7 +270,7 @@ async function startFakImport() {
 const router = useRouter()
 const aiStatus = ref<AnthropicCredentialsStatus | null>(null)
 const aiApiKey = ref('')
-const aiModel = ref('claude-haiku-4-5')
+const aiModel = ref('claude-haiku-5-5')
 const aiShowKey = ref(false)
 const aiSaving = ref(false)
 const aiTestMsg = ref<{ ok: boolean; text: string } | null>(null)
@@ -956,7 +956,7 @@ onMounted(() => {
           <div>
             <label class="block text-sm text-neutral-700 mb-1">{{ t('integrations.ai.default_model') }}</label>
             <select v-model="aiModel" class="w-full h-10 px-3 border border-neutral-300 rounded-md bg-surface text-sm">
-              <option v-for="m in (aiStatus?.allowed_models || ['claude-haiku-4-5', 'claude-sonnet-4-6', 'claude-opus-4-7'])" :key="m" :value="m">
+              <option v-for="m in (aiStatus?.allowed_models || ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6'])" :key="m" :value="m">
                 {{ m }} —
                 {{ m.includes('haiku') ? t('integrations.ai.cost_haiku')
                  : m.includes('sonnet') ? t('integrations.ai.cost_sonnet')
