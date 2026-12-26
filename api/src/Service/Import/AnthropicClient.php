@@ -32,8 +32,9 @@ final class AnthropicClient
         self::DEFAULT_MODEL,
         self::STRONGER_MODEL,
         'claude-opus-5-6',
+        'claude-opus-4-7',
     ];
-    private const TIMEOUT = 300; // typicky 10-30s, dlouhý doklad i přes 2 minuty
+    private const TIMEOUT = 120;
     // Do limitu se počítá i přemýšlení; dlouhá faktura by se s 4096 usekla uprostřed JSON.
     private const EXTRACTION_MAX_TOKENS = 16384;
     // Minimum pro modely, které přemýšlejí — jinak krátká odpověď skončí před textem.
@@ -58,10 +59,7 @@ final class AnthropicClient
         private readonly LoggerInterface $logger,
         ?Client $http = null,
     ) {
-        $this->http = $http ?? new Client([
-            'timeout' => self::TIMEOUT,
-            'http_errors' => false,
-        ]);
+        $this->http = $http ?? new Client();
     }
 
     /**
@@ -475,9 +473,6 @@ EOT;
             $text = preg_replace('/^```(?:json)?\s*|\s*```\s*$/m', '', $text);
             $data = json_decode((string) $text, true);
             if (!is_array($data)) {
-                if (($body['stop_reason'] ?? null) === 'max_tokens') {
-                    return ['ok' => false, 'error' => self::TRUNCATED_ERROR];
-                }
                 return ['ok' => false, 'error' => 'Claude vrátil invalid JSON: ' . substr($text, 0, 200)];
             }
 
@@ -572,9 +567,6 @@ EOT;
             $text = preg_replace('/^```(?:json)?\s*|\s*```\s*$/m', '', $text);
             $data = json_decode((string) $text, true);
             if (!is_array($data) || !isset($data['transactions']) || !is_array($data['transactions'])) {
-                if (($body['stop_reason'] ?? null) === 'max_tokens') {
-                    return ['ok' => false, 'error' => self::TRUNCATED_ERROR];
-                }
                 return ['ok' => false, 'error' => 'Claude vrátil invalid JSON: ' . substr((string) $text, 0, 200)];
             }
             $this->db->pdo()->prepare(
@@ -863,6 +855,8 @@ EOT;
         $attempt = 0;
         while (true) {
             $resp = $this->http->post(self::API_URL, [
+                'timeout' => self::TIMEOUT,
+                'http_errors' => false,
                 'headers' => $this->authHeaders($apiKey),
                 'json'    => $payload,
             ]);
@@ -870,6 +864,9 @@ EOT;
             $body = json_decode((string) $resp->getBody(), true);
             $this->captureRateLimit($resp);
 
+            if ($code === 200 && ($body['stop_reason'] ?? null) === 'max_tokens') {
+                throw new \RuntimeException(self::TRUNCATED_ERROR);
+            }
             // Odmítnutí bezpečnostním filtrem přijde jako HTTP 200 s prázdným obsahem.
             if ($code === 200 && is_array($body) && ($body['stop_reason'] ?? null) === 'refusal') {
                 throw new \RuntimeException('Claude odmítl doklad zpracovat (bezpečnostní filtr). Zkuste jiný model, nebo doklad zadejte ručně.');

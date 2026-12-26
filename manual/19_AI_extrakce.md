@@ -34,8 +34,9 @@ zkusí znovu se silnějším modelem (Sonnet 5.6, řádově dražší za extract
 Sonnet/Opus jako default, retry se přeskočí.
 
 Model se volí v **Externí integrace → AI extrakce**. Výchozí je Haiku 5.5, pro složitější doklady
-lze zvolit Sonnet 5.6 nebo Opus 5.6. Opus 5.6 vyžaduje, aby Anthropic uchovával
-data 30 dní, proto nefunguje s účtem v režimu nulového uchovávání dat (ZDR).
+lze zvolit Sonnet 5.6 nebo Opus 5.6. Pokud používáš Opus 4.7, můžeš u něj zůstat.
+Přechod na Opus 5.6 je ruční. Anthropic u něj uchovává data 30 dní, pokud tvoje
+organizace nemá pro tento model schválené nulové uchovávání dat (ZDR).
 
 ### Katastrofální mismatch — placeholder
 

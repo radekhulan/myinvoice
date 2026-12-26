@@ -135,7 +135,7 @@ final class AnthropicClientUnitTest extends TestCase
     public function testInvoice_truncatedAnswerIsReported(): void
     {
         $history = [];
-        $client = $this->makeHttpClient([$this->answer('{"items": [', 'max_tokens')], $history);
+        $client = $this->makeHttpClient([$this->answer('', 'max_tokens')], $history);
 
         $result = $client->extractInvoice(1, '%PDF-1.4');
 
