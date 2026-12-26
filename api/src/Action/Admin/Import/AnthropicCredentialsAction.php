@@ -19,16 +19,10 @@ use Psr\Http\Message\ServerRequestInterface as Request;
  * PUT    /api/admin/imports/anthropic/credentials  — set + test
  * DELETE /api/admin/imports/anthropic/credentials  — remove
  *
- * BYOK — uživatel platí Anthropicu sám. Default model claude-haiku-4-5.
+ * BYOK — uživatel platí Anthropicu sám. Default model viz {@see AnthropicClient::DEFAULT_MODEL}.
  */
 final class AnthropicCredentialsAction
 {
-    private const ALLOWED_MODELS = [
-        'claude-haiku-4-5',
-        'claude-sonnet-4-6',
-        'claude-opus-4-7',
-    ];
-
     public function __construct(
         private readonly AnthropicClient $anthropic,
         private readonly Connection $db,
@@ -57,9 +51,9 @@ final class AnthropicCredentialsAction
 
         return Json::ok($response, [
             'configured'        => $creds !== null,
-            'default_model'     => $creds['default_model'] ?? 'claude-haiku-4-5',
+            'default_model'     => $creds['default_model'] ?? AnthropicClient::DEFAULT_MODEL,
             'extractions_count' => $count,
-            'allowed_models'    => self::ALLOWED_MODELS,
+            'allowed_models'    => AnthropicClient::MODELS,
         ]);
     }
 
@@ -71,9 +65,9 @@ final class AnthropicCredentialsAction
 
         $body = (array) ($request->getParsedBody() ?? []);
         $apiKey = (string) ($body['api_key'] ?? '');
-        $model  = (string) ($body['default_model'] ?? 'claude-haiku-4-5');
+        $model  = (string) ($body['default_model'] ?? AnthropicClient::DEFAULT_MODEL);
 
-        if (!in_array($model, self::ALLOWED_MODELS, true)) {
+        if (!in_array($model, AnthropicClient::MODELS, true)) {
             return Json::error($response, 'validation_failed', 'Neplatný model.', 400);
         }
 
@@ -121,7 +115,7 @@ final class AnthropicCredentialsAction
         $user = (array) $request->getAttribute(AuthMiddleware::ATTR_USER, []);
         if (($user['role'] ?? '') !== 'admin') return Json::error($response, 'forbidden', 'Pouze admin.', 403);
         $supplierId = SupplierGuard::currentId($request);
-        $this->anthropic->setCredentials($supplierId, '', 'claude-haiku-4-5');
+        $this->anthropic->setCredentials($supplierId, '', AnthropicClient::DEFAULT_MODEL);
         $userId = (int) ($user['id'] ?? 0);
         $ip = $this->ipMatcher->clientIpFromRequest($request->getServerParams());
         $this->logger->log('import.anthropic_credentials_removed', $userId, 'supplier', $supplierId, null,

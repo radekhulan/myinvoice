@@ -139,8 +139,8 @@ final class AiPdfExtractor
         }
 
         // Auto-upgrade na silnější model když Haiku vrátil slabý výsledek (vendor=tenant
-        // nebo katastrofální items mismatch). Sonnet 4.6 čte komplexní PDF (autoservisy,
-        // multi-column layouts) výrazně lépe za cenu ~4× vyšší. Pokud uživatel už má
+        // nebo katastrofální items mismatch). Sonnet čte komplexní PDF (autoservisy,
+        // multi-column layouts) lépe, ale za řádově vyšší cenu. Pokud uživatel už má
         // Sonnet/Opus jako default, retry nemá smysl (už by ho použil).
         $modelUsed = (string) ($extracted['model'] ?? '');
         $isHaiku = str_contains($modelUsed, 'haiku');
@@ -148,12 +148,12 @@ final class AiPdfExtractor
             $tenantIc = $this->fetchTenantIc($supplierId);
             $weakness = $this->detectWeakExtraction($extracted['data'], $tenantIc);
             if ($weakness !== null) {
-                $this->logger->info('AI extractor: Haiku vrátil slabý výsledek, retry se Sonnetem 4.6', [
+                $this->logger->info('AI extractor: Haiku vrátil slabý výsledek, retry se Sonnetem', [
                     'supplier_id' => $supplierId,
                     'reason' => $weakness,
                     'haiku_model' => $modelUsed,
                 ]);
-                $upgrade = $this->anthropic->extractInvoice($supplierId, $pdfBytes, 'claude-sonnet-4-6');
+                $upgrade = $this->anthropic->extractInvoice($supplierId, $pdfBytes, AnthropicClient::STRONGER_MODEL);
                 if ($upgrade['ok']) {
                     $extracted = $upgrade;
                 }

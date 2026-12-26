@@ -22,7 +22,7 @@ use Psr\Http\Message\UploadedFileInterface;
  * single-shot operace trvá 10-30s, OK pro user-blocking UX).
  *
  * Body: multipart form-data, field "pdf" = soubor.
- * Optional ?model=claude-haiku-4-5|claude-sonnet-4-6|claude-opus-4-7 (override per request).
+ * Optional ?model=claude-haiku-5-5|claude-sonnet-5-6|claude-opus-5-6 (override per request).
  */
 final class AiExtractPdfAction
 {

@@ -28,10 +28,15 @@ kontrole"** a uživatel by měl řádky před zaúčtováním ověřit.
 
 ### Auto-upgrade modelu
 
-Pokud levnější model (Haiku 4.5) vrátí slabý výsledek (vendor se shoduje s
+Pokud levnější model (Haiku 5.5) vrátí slabý výsledek (vendor se shoduje s
 tenantem nebo součet řádků se výrazně liší od totalu), extractor automaticky
-zkusí znovu se silnějším modelem (Sonnet 4.6, ~4× dráž za extract). Pokud máš
+zkusí znovu se silnějším modelem (Sonnet 5.6, řádově dražší za extract). Pokud máš
 Sonnet/Opus jako default, retry se přeskočí.
+
+Model se volí v **Externí integrace → AI extrakce**. Výchozí je Haiku 5.5, pro složitější doklady
+lze zvolit Sonnet 5.6 nebo Opus 5.6. Pokud používáš Opus 4.7, můžeš u něj zůstat.
+Přechod na Opus 5.6 je ruční. Anthropic u něj uchovává data 30 dní, pokud tvoje
+organizace nemá pro tento model schválené nulové uchovávání dat (ZDR).
 
 ### Katastrofální mismatch — placeholder
 
