@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.61.0] - 2026-12-27
+
+### Added
+
+- **Aktualizace spravované platformou.** Pro instance nasazované například přes Coolify lze vypnout spuštění aktualizace z aplikace nastavením `MYINVOICE_IN_APP_UPGRADE=false` nebo `updates.in_app_upgrade` v konfiguraci. Přehled dostupných verzí a poznámky k vydání zůstávají dostupné. (#290)
+
+### Changed
+
+- **AI extrakce PDF.** Výchozím modelem je Haiku 5.5. Slabý výsledek se znovu zpracuje Sonnetem 5.6. Migrace 0155 převede stávající volby Haiku a Sonnetu. Opus 4.7 zůstává zachovaný a přechod na Opus 5.6 volí správce ručně kvůli odlišným podmínkám uchovávání dat. (#300)
+- Delší faktury a doklady o tankování mají vyšší limit výstupu. Extrakce přečte text i po bloku přemýšlení a rozliší vyčerpání tokenů od odmítnutí dokladu modelem. (#300)
+
+### Fixed
+
+- **Stav aktualizace.** Po dosažení cílové verze zmizí zastaralé hlášení „Upgrade nepotvrzen“. Zobrazení stránky ponechá soubor s výsledkem na disku. Skutečné selhání zůstane viditelné i tehdy, když Docker mezitím nasadil novější image. (#290)
+
 ## [4.60.0] - 2026-12-17
 
 ### Added
