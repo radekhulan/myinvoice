@@ -167,6 +167,10 @@ pro PDF podpisy:
 Bez TSA se dokument podepíše jako PAdES-B. Pokud je TSA nastavená a dostupná,
 přidá se důvěryhodné časové razítko a výsledkem je PAdES-T.
 
+Podpis odpovídá základní úrovni evropské normy ETSI EN 319 142-1 (PAdES baseline),
+když PHP na serveru používá OpenSSL 3.5 nebo novější, což oficiální Docker image
+splňuje. Se starší verzí podpis funguje, ale validátor ho zařadí níž.
+
 S/MIME podpis odchozího e-mailu v této implementaci TSA nepoužívá.
 
 ## 38.7 Konfigurace podpisů pro výstupy
