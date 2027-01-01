@@ -58,6 +58,7 @@ final class NativePdfSignatureBackend implements PdfSignatureBackendInterface
             certificateFingerprint: null,
             metadata: [
                 'certificate_cn' => $this->signer->lastCertificateCommonName(),
+                'certificate_valid_to' => $this->signer->lastCertificateValidTo(),
             ],
         );
     }

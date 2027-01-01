@@ -20,6 +20,11 @@ use MyInvoice\Service\Invoice\OverduePolicy;
  */
 final class CrmAggregationService
 {
+    /** Kolik dní před koncem platnosti podpisového certifikátu začít upozorňovat. */
+    private const SIGNING_CERTIFICATE_NOTICE_DAYS = 30;
+    /** Od kolika dní před koncem platnosti je upozornění naléhavé. */
+    private const SIGNING_CERTIFICATE_URGENT_DAYS = 7;
+
     public function __construct(
         private readonly Connection $db,
         private readonly OverduePolicy $overduePolicy,
@@ -1212,6 +1217,16 @@ final class CrmAggregationService
             }
         }
 
+        // 4c. Konec platnosti podpisového certifikátu (PDF i S/MIME). Jen pro role, které
+        // mají přístup do Elektronických podpisů; profily dodavatele spravuje admin.
+        if ($userRole === 'admin' || $userRole === 'accountant') {
+            $expirations = $this->signingCertificateExpirations($supplierId, $nowDt, $userId, $userRole === 'admin');
+            $validTo = $this->filterByDismissal(array_keys($expirations), $dismissals, 'signing_certificate_expiry')[0] ?? null;
+            if ($validTo !== null) {
+                $items[] = $this->buildSigningCertificateItem($validTo, $expirations[$validTo], $nowDt);
+            }
+        }
+
         // 5. Klienti dlouho bez objednávky (90+ dní)
         $stmt = $pdo->prepare(
             "WITH last_invoice AS (
@@ -1363,6 +1378,89 @@ final class CrmAggregationService
     }
 
     /**
+     * Používané podpisové certifikáty, které už vypršely nebo vyprší do
+     * {@see SIGNING_CERTIFICATE_NOTICE_DAYS} dní: konec platnosti (unix timestamp,
+     * vzestupně) => název profilu.
+     *
+     * Admin vidí profily dodavatele, které může použít zapnutý výstup, přepis u dokladu
+     * nebo odesílací e-mailový profil, a osobní profily všech uživatelů (spravuje je);
+     * ostatní jen vlastní osobní profil.
+     *
+     * Klíčem je platnost, ne ID: nahrání nového certifikátu řádek v signing_credentials
+     * přepíše, takže ID zůstává stejné a režim „historical" by skryl i příští certifikát.
+     *
+     * @return array<int,string>
+     */
+    private function signingCertificateExpirations(
+        int $supplierId,
+        \DateTimeImmutable $now,
+        ?int $userId,
+        bool $isAdmin,
+    ): array {
+        $adminProfiles = $isAdmin
+            ? "OR p.owner_user_id IS NOT NULL
+               OR EXISTS (SELECT 1 FROM pdf_signature_output_settings o
+                           WHERE o.supplier_id = p.supplier_id AND o.default_profile_id = p.id
+                             AND o.enabled = 1)
+               OR EXISTS (SELECT 1 FROM signature_document_overrides d
+                           WHERE d.supplier_id = p.supplier_id AND d.admin_profile_id = p.id)
+               OR (EXISTS (SELECT 1 FROM email_profiles ep
+                            WHERE ep.supplier_id = p.supplier_id AND ep.signing_profile_id = p.id
+                              AND ep.is_active = 1 AND ep.deleted_at IS NULL)
+                   AND EXISTS (SELECT 1 FROM pdf_signature_output_settings eo
+                                WHERE eo.supplier_id = p.supplier_id AND eo.`usage` = 'email_smime'
+                                  AND eo.enabled = 1))"
+            : '';
+        $stmt = $this->db->pdo()->prepare(
+            "SELECT c.certificate_valid_to, p.name
+               FROM signing_credentials c
+               JOIN signing_profiles p ON p.id = c.profile_id
+              WHERE p.supplier_id = ?
+                AND p.is_active = 1 AND p.deleted_at IS NULL
+                AND c.is_active = 1 AND c.deleted_at IS NULL
+                AND c.certificate_valid_to <= ?
+                AND (p.owner_user_id = ? {$adminProfiles})
+              ORDER BY c.certificate_valid_to, p.id"
+        );
+        $stmt->execute([
+            $supplierId,
+            $now->modify('+' . self::SIGNING_CERTIFICATE_NOTICE_DAYS . ' days')->format('Y-m-d H:i:s'),
+            $userId ?? 0,
+        ]);
+
+        $expirations = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $expirations[(new \DateTimeImmutable((string) $row['certificate_valid_to']))->getTimestamp()] ??= (string) $row['name'];
+        }
+
+        return $expirations;
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function buildSigningCertificateItem(int $validTo, string $profileName, \DateTimeImmutable $now): array
+    {
+        $seconds = $validTo - $now->getTimestamp();
+        $days = (int) floor($seconds / 86400);
+        $date = $now->setTimestamp($validTo)->format('j. n. Y');
+        $state = match (true) {
+            $seconds <= 0 => 'PDF se jím už nepodepisují',
+            $days === 0   => 'vyprší během 24 hodin',
+            default       => sprintf('vyprší za %d %s', $days, $days === 1 ? 'den' : ($days < 5 ? 'dny' : 'dní')),
+        };
+
+        return [
+            'type'     => 'signing_certificate_expiry',
+            'severity' => $seconds <= self::SIGNING_CERTIFICATE_URGENT_DAYS * 86400 ? 'high' : 'medium',
+            'title'    => sprintf($seconds <= 0 ? 'Podpisový certifikát vypršel %s' : 'Podpisový certifikát platí do %s', $date),
+            'hint'     => sprintf('Profil „%s“: %s — nahraj nový certifikát', $profileName, $state),
+            'link'     => '/admin/electronic-signatures',
+            'days'     => $days,
+        ];
+    }
+
+    /**
      * Vrátí dismissals pro daného user (klíčované item_type).
      * Auto-promaže expirované záznamy day/week.
      *
@@ -1471,7 +1569,7 @@ final class CrmAggregationService
     {
         $validTypes = ['overdue_invoices', 'bank_unmatched', 'recurring_due', 'overdue_payables',
             'purchase_drafts', 'tax_deadline', 'kh_deadline', 'shv_deadline', 'churn_risk',
-            'myucto_upgrade'];
+            'signing_certificate_expiry', 'myucto_upgrade'];
         $validModes = ['day', 'week', 'forever', 'historical'];
         if (!in_array($itemType, $validTypes, true)) {
             throw new \InvalidArgumentException("Invalid item_type: {$itemType}");
@@ -1489,7 +1587,7 @@ final class CrmAggregationService
 
         $baselineJson = null;
         if ($mode === 'historical') {
-            $ids = $this->snapshotCurrentIds($supplierId, $itemType);
+            $ids = $this->snapshotCurrentIds($supplierId, $itemType, $userId);
             $baselineJson = json_encode($ids, JSON_THROW_ON_ERROR);
         }
 
@@ -1552,7 +1650,7 @@ final class CrmAggregationService
     /**
      * @return list<int>
      */
-    private function snapshotCurrentIds(int $supplierId, string $itemType): array
+    private function snapshotCurrentIds(int $supplierId, string $itemType, ?int $userId = null): array
     {
         $pdo = $this->db->pdo();
         $today = (new \DateTimeImmutable())->format('Y-m-d');
@@ -1631,6 +1729,8 @@ final class CrmAggregationService
                 );
                 $stmt->execute([$supplierId, $today]);
                 break;
+            case 'signing_certificate_expiry':
+                return array_keys($this->signingCertificateExpirations($supplierId, new \DateTimeImmutable(), $userId, true));
             case 'tax_deadline':
             case 'kh_deadline':
             case 'shv_deadline':
