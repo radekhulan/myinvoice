@@ -93,7 +93,7 @@ final class CrmSigningCertificateTest extends TestCase
     public function testHistoricalDismissalHidesCurrentCertificate(): void
     {
         $this->profiles->fillMissingCertificateValidTo($this->supplierId, $this->profileId, new \DateTimeImmutable(self::VALID_TO));
-        $this->crm->dismissActionItem($this->supplierId, $this->userId, 'signing_certificate_expiry', 'historical');
+        $this->crm->dismissActionItem($this->supplierId, $this->userId, 'signing_certificate_expiry', 'historical', 'admin');
 
         self::assertNull($this->item('admin'));
     }
