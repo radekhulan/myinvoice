@@ -7,6 +7,7 @@ namespace MyInvoice\Service\Signing\Pdf;
 use MyInvoice\Infrastructure\Config\Config;
 use MyInvoice\Repository\SigningProfileRepository;
 use MyInvoice\Service\ActivityLogger;
+use MyInvoice\Service\Pdf\CertificateExpiredException;
 use MyInvoice\Service\Pdf\SigningConfig;
 use MyInvoice\Service\Signing\SigningProfile;
 use MyInvoice\Service\Signing\SigningPassphraseProviderInterface;
@@ -23,7 +24,7 @@ final class PdfSigningService
 
     /**
      * Zjistí, zda by se dokument se SOUČASNÝM nastavením skutečně podepsal —
-     * platforma zapnutá, výstup povolený a resolvovatelný profil s PDF certifikátem.
+     * platforma zapnutá, výstup povolený a resolvovatelný profil s platným PDF certifikátem.
      * Nic nepodepisuje; slouží UI (badge „Podepsáno") k pravdivé indikaci místo
      * pouhé existence profilu. Stejné brány jako {@see signSupplierPdfIfEnabled}.
      *
@@ -41,7 +42,11 @@ final class PdfSigningService
         }
         $profile = $this->selectProfile($supplierRow, $outputSetting, $userId, $documentType);
 
-        return $profile !== null && $profile->pdfConfig !== null;
+        if ($profile === null || $profile->pdfConfig === null) {
+            return false;
+        }
+
+        return !$this->certificateExpired($profile);
     }
 
     /**
@@ -127,6 +132,7 @@ final class PdfSigningService
             ));
 
             @unlink($tmpPath);
+            $this->rememberCertificateValidTo($supplierId, $profile, $result->metadata['certificate_valid_to'] ?? null);
             $this->activity->log('signing.pdf_signed', $userId, $documentType, $documentId, [
                 'level' => $result->level,
                 'tsa_url' => $profile->pdfConfig->tsaUrl,
@@ -140,6 +146,9 @@ final class PdfSigningService
         } catch (\Throwable $e) {
             if (is_file($outputPath)) {
                 @unlink($outputPath);
+            }
+            if ($e instanceof CertificateExpiredException) {
+                $this->rememberCertificateValidTo($supplierId, $profile, $e->validTo);
             }
             return $this->handleFailure(
                 tmpPath: $tmpPath,
@@ -244,6 +253,7 @@ final class PdfSigningService
                 userId: $userId,
             ));
 
+            $this->rememberCertificateValidTo($supplierId, $profile, $result->metadata['certificate_valid_to'] ?? null);
             $payload = array_merge($base, [
                 'status' => 'signed',
                 'level' => $result->level,
@@ -254,6 +264,9 @@ final class PdfSigningService
 
             return $payload;
         } catch (\Throwable $e) {
+            if ($e instanceof CertificateExpiredException) {
+                $this->rememberCertificateValidTo($supplierId, $profile, $e->validTo);
+            }
             $status = $policy->failClosed() ? 'failed' : 'fallback_unsigned';
             return $this->testFailed($userId, $supplierId, $base, $e->getMessage(), $status);
         } finally {
@@ -434,27 +447,54 @@ final class PdfSigningService
             return null;
         }
 
+        // Prošlý profil nesmí zastínit jiný platný profil téhož uživatele; vrátí se jen
+        // tehdy, když platný není, aby výsledek nesl skutečný důvod (vypršelý certifikát).
+        $expired = null;
         if ($outputType !== '') {
             $default = $this->profiles->userProfileDefault($supplierId, 'pdf', $outputType, $userId);
             if ($default !== null) {
                 $profile = $this->profiles->findProfile($supplierId, (int) ($default['profile_id'] ?? 0));
                 if (is_array($profile)) {
                     $stored = $this->storedProfile($supplierRow, $profile, 'logged_in_user_default', $documentType);
-                    if ($stored !== null) {
+                    if ($stored !== null && !$this->certificateExpired($stored)) {
                         return $stored;
                     }
+                    $expired = $stored;
                 }
             }
         }
 
         foreach ($this->profiles->listProfilesForOwner($supplierId, $userId) as $profile) {
             $stored = $this->storedProfile($supplierRow, $profile, 'logged_in_user', $documentType);
-            if ($stored !== null) {
+            if ($stored !== null && !$this->certificateExpired($stored)) {
                 return $stored;
             }
+            $expired ??= $stored;
         }
 
-        return null;
+        return $expired;
+    }
+
+    private function certificateExpired(SigningProfile $profile): bool
+    {
+        $validTo = strtotime((string) ($profile->metadata['certificate_valid_to'] ?? ''));
+
+        return $validTo !== false && $validTo < time();
+    }
+
+    /** Doplní chybějící platnost v DB, ať na její konec může upozornit přehled. */
+    private function rememberCertificateValidTo(?int $supplierId, SigningProfile $profile, mixed $validTo): void
+    {
+        $profileId = (int) ($profile->metadata['profile_id'] ?? 0);
+        if ($supplierId === null || $profileId <= 0 || !$validTo instanceof \DateTimeImmutable
+            || ($profile->metadata['certificate_valid_to'] ?? null) !== null) {
+            return;
+        }
+        try {
+            $this->profiles?->fillMissingCertificateValidTo($supplierId, $profileId, $validTo);
+        } catch (\Throwable) {
+            // Jen doplňkový údaj — podpis kvůli němu nesmí selhat.
+        }
     }
 
     /**
@@ -505,6 +545,7 @@ final class PdfSigningService
                 'source' => $source,
                 'profile_id' => $profileId,
                 'passphrase_policy' => $credential['passphrase_policy'],
+                'certificate_valid_to' => $credential['certificate_valid_to'] ?? null,
             ],
         );
     }
@@ -684,6 +725,8 @@ final class PdfSigningService
             $unavailableReason = 'platform_disabled';
         } elseif (!$hasCert) {
             $unavailableReason = 'missing_certificate';
+        } elseif ($profile !== null && $this->certificateExpired($profile)) {
+            $unavailableReason = 'certificate_expired';
         } elseif (!$health->ok) {
             $unavailableReason = 'backend_unhealthy';
         }

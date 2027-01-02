@@ -107,6 +107,24 @@ adresu používanou jako odesílatel nebo aby ho příjemcův klient uměl při�
 odesílateli. Aplikace podpis vytvoří, ale důvěryhodnost a shoda identity se
 vyhodnocuje až v e-mailovém klientovi příjemce.
 
+### Konec platnosti certifikátu
+
+**30 dní** před koncem platnosti se v Přehledu v seznamu **Akce pro tebe** objeví
+upozornění s datem konce. Posledních **7 dní** a po vypršení je označené jako
+naléhavé. Po nahrání nového certifikátu samo zmizí. Admin vidí upozornění
+u profilů dodavatele, které používá zapnutý výstup, přepis u dokladu nebo
+odesílací e-mailový profil, a u osobních profilů všech uživatelů. Ostatní vidí
+jen svůj osobní profil.
+
+Certifikát převzatý ze staršího nastavení dodavatele nemusí mít platnost uloženou.
+Aplikace si ji doplní při prvním podpisu a od té chvíle ji hlídá.
+
+Prošlým certifikátem aplikace PDF nepodepíše. Jestli se vydá nepodepsané, nebo
+se výstup zastaví, určuje sloupec **Při chybě** v konfiguraci podpisů
+(viz 38.7). Má-li uživatel víc osobních profilů, použije se některý s platným
+certifikátem. Nový certifikát nahraješ stejným postupem přes **Nahrát certifikát**
+v existujícím profilu, konfiguraci výstupů není potřeba měnit.
+
 ## 38.5 Politika hesla k certifikátu
 
 | Politika | Kdy použít | Chování |

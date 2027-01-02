@@ -366,6 +366,22 @@ final class SigningProfileRepository
         return $stmt->rowCount() > 0;
     }
 
+    /**
+     * Doplní konec platnosti u certifikátu, který ho nemá uložený (credential převzatý
+     * migrací ze staršího nastavení dodavatele). Známou hodnotu nikdy nepřepisuje.
+     */
+    public function fillMissingCertificateValidTo(int $supplierId, int $profileId, \DateTimeImmutable $validTo): void
+    {
+        $this->db->pdo()->prepare(
+            'UPDATE signing_credentials
+                SET certificate_valid_to = ?
+              WHERE profile_id = ?
+                AND certificate_valid_to IS NULL
+                AND deleted_at IS NULL
+                AND profile_id IN (SELECT id FROM signing_profiles WHERE supplier_id = ?)'
+        )->execute([$validTo->format('Y-m-d H:i:s'), $profileId, $supplierId]);
+    }
+
     public function softDeleteCredential(int $supplierId, int $profileId): bool
     {
         $stmt = $this->db->pdo()->prepare(

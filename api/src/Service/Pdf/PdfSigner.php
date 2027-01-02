@@ -35,6 +35,7 @@ final class PdfSigner
     /** Byl na poslední podpis skutečně aplikován TSA timestamp (PAdES-T)? Jinak PAdES-B. */
     private bool $lastTimestamped = false;
     private ?string $lastCertificateCommonName = null;
+    private ?\DateTimeImmutable $lastCertificateValidTo = null;
 
     public function __construct(private readonly SecretEncryption $secrets) {}
 
@@ -47,6 +48,12 @@ final class PdfSigner
     public function lastCertificateCommonName(): ?string
     {
         return $this->lastCertificateCommonName;
+    }
+
+    /** Konec platnosti certifikátu z posledního {@see sign()} v časové zóně aplikace. */
+    public function lastCertificateValidTo(): ?\DateTimeImmutable
+    {
+        return $this->lastCertificateValidTo;
     }
 
     /** Podepíše PDF soubor; výsledek zapíše do `<path>.signed` a vrátí jeho cestu. */
@@ -71,6 +78,7 @@ final class PdfSigner
     {
         $this->lastTimestamped = false;
         $this->lastCertificateCommonName = null;
+        $this->lastCertificateValidTo = null;
         $this->assertClassicXref($pdf);
 
         // 1) Načti cert + privátní klíč z P12 (heslo dešifruj až tady).
@@ -84,6 +92,12 @@ final class PdfSigner
             throw new \RuntimeException('P12 nelze otevřít (špatné heslo nebo poškozený soubor).');
         }
         $this->lastCertificateCommonName = $this->certificateCommonName((string) ($certs['cert'] ?? ''));
+        $this->lastCertificateValidTo = $this->certificateValidTo((string) ($certs['cert'] ?? ''));
+        // Podpis prošlým certifikátem by příjemce viděl jako neplatný — radši selhat a nechat
+        // rozhodnout failure policy (nepodepsané PDF / zastavení s chybou).
+        if ($this->lastCertificateValidTo !== null && $this->lastCertificateValidTo->getTimestamp() < time()) {
+            throw new CertificateExpiredException($this->lastCertificateValidTo);
+        }
 
         // 2) Sestav incremental update s placeholdery (/ByteRange, /Contents).
         $withPlaceholder = $this->buildIncrementalUpdate($pdf, $cfg);
@@ -120,6 +134,14 @@ final class PdfSigner
         if ($at !== 'xref') {
             throw new \RuntimeException('PDF nemá klasický xref table (pravděpodobně xref stream) — podpis nepodporován.');
         }
+    }
+
+    private function certificateValidTo(string $certPem): ?\DateTimeImmutable
+    {
+        $info = $certPem !== '' ? openssl_x509_parse($certPem) : false;
+        $validTo = is_array($info) ? (int) ($info['validTo_time_t'] ?? 0) : 0;
+
+        return $validTo > 0 ? new \DateTimeImmutable(date('Y-m-d H:i:s', $validTo)) : null;
     }
 
     private function certificateCommonName(string $certPem): ?string

@@ -4347,11 +4347,12 @@ paths:
   /api/v1/crm/action-items:
     get:
       tags: [CRM]
-      summary: Daily TODO (overdue, bank unmatched, recurring due, payables, purchase drafts, tax/SHV deadlines, churn)
+      summary: Daily TODO (overdue, bank unmatched, recurring due, payables, purchase drafts, tax/SHV deadlines, signing certificate expiry, churn)
       description: |
         Vrací položky `items[]` (typ `type`: `overdue_invoices`, `bank_unmatched`,
         `recurring_due`, `overdue_payables`, `purchase_drafts`, `tax_deadline`,
-        `shv_deadline`, `churn_risk`), každá s `severity`, `title`, `hint`, `link`
+        `shv_deadline`, `signing_certificate_expiry`, `churn_risk`), každá s `severity`,
+        `title`, `hint`, `link`
         a volitelně `count`/`days`. Plus `total` a `dismissed_count`.
       parameters: [{ $ref: '#/components/parameters/SupplierIdHeader' }]
       responses: { '200': { description: 'items + total + dismissed_count' } }
