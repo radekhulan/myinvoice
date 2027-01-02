@@ -90,7 +90,10 @@ final class PdfSignerTest extends TestCase
 
         self::assertStringContainsString('/Type /Sig', $signed, 'chybí signature dictionary');
         self::assertStringContainsString('/ByteRange [0 ', $signed, 'chybí ByteRange');
-        self::assertStringContainsString('/SubFilter /adbe.pkcs7.detached', $signed);
+        self::assertStringContainsString(
+            OPENSSL_VERSION_NUMBER >= 0x30000000 ? '/SubFilter /ETSI.CAdES.detached' : '/SubFilter /adbe.pkcs7.detached',
+            $signed,
+        );
         self::assertStringContainsString('/AcroForm', $signed, 'chybí AcroForm');
         // původní obsah PDF zůstal beze změny (incremental update)
         self::assertStringStartsWith($orig, $signed, 'incremental update změnil originál');
@@ -112,6 +115,23 @@ final class PdfSignerTest extends TestCase
         self::assertSame('<', $gap[0], 'gap nezačíná <');
         self::assertSame('>', $gap[strlen($gap) - 1], 'gap nekončí >');
         self::assertMatchesRegularExpression('/^<[0-9a-f]+>$/', $gap, 'mezera ByteRange není <hex>');
+    }
+
+    /** Povinné a zakázané podepsané atributy podle ETSI EN 319 142-1 (PAdES baseline). */
+    public function testSignedAttributesFollowPadesBaseline(): void
+    {
+        if (OPENSSL_VERSION_NUMBER < 0x30000000) {
+            self::markTestSkipped('Atributy CAdES umí OpenSSL až od 3.0.');
+        }
+        $signed = $this->signer()->sign($this->makeMpdf(), $this->cfg());
+        self::assertSame(1, preg_match('~/Contents <([0-9a-f]+)>~', $signed, $m));
+
+        self::assertStringContainsString('060b2a864886f70d010910022f', $m[1], 'chybí signing-certificate-v2');
+        self::assertStringNotContainsString('06092a864886f70d01090f', $m[1], 'S/MIME capabilities do PDF nepatří');
+        // CMS_NO_SIGNING_TIME zná OpenSSL až od 3.5; starší atribut signing-time přidá.
+        if (OPENSSL_VERSION_NUMBER >= 0x30500000) {
+            self::assertStringNotContainsString('06092a864886f70d010905', $m[1], 'signing-time PAdES zakazuje');
+        }
     }
 
     public function testPkcs7VerifiesAgainstSignedBytes(): void

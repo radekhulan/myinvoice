@@ -12,7 +12,7 @@ use MyInvoice\Service\Auth\SecretEncryption;
  *
  * Metoda: PDF incremental update (PDF 32000-1 §7.5.6, §12.8). Původní bajty PDF se
  * NEMĚNÍ — připojí se signature dictionary + signature field (AcroForm) + nový
- * cross-reference oddíl. Podpis je detached CMS/PKCS#7 (`openssl_pkcs7_sign`) přes
+ * cross-reference oddíl. Podpis je detached CMS v profilu CAdES (`openssl_cms_sign`) přes
  * `/ByteRange` (celý soubor kromě hex placeholderu `/Contents`).
  *
  * Předpoklad: vstupní PDF má klasický xref table (mPDF 8.x, PDF 1.4) — NE
@@ -28,6 +28,17 @@ final class PdfSigner
      * ale s chainem + timestamp narůstá přes 24 KB → rezerva nutná.
      */
     private const CONTENTS_HEX_LEN = 65536;
+
+    /**
+     * Příznaky CMS_sign() z openssl/cms.h, které PHP nemá jako konstanty, ale předává je dál.
+     * PAdES baseline (ETSI EN 319 142-1, kap. 6.3) vyžaduje podepsaný atribut
+     * signing-certificate-v2 a zakazuje signing-time (čas nese /M v signature dictionary).
+     * CMS_CADES zná OpenSSL od 3.0 ({@see supportsCades}), CMS_NO_SIGNING_TIME od 3.5;
+     * neznámý příznak starší verze tiše ignoruje.
+     */
+    private const CMS_CADES = 0x100000;
+    private const CMS_NOSMIMECAP = 0x200;
+    private const CMS_NO_SIGNING_TIME = 0x400000;
 
     /** Pevná šířka každého čísla v /ByteRange placeholderu (zarovnání mezerami). */
     private const BR_WIDTH = 10;
@@ -203,7 +214,8 @@ final class PdfSigner
         // (a) signature dictionary
         $reason = $this->pdfString($cfg->reason);
         $append($sigNum,
-            "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached "
+            '<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /'
+            . (self::supportsCades() ? 'ETSI.CAdES.detached ' : 'adbe.pkcs7.detached ')
             . "/ByteRange $brPlaceholder /Contents $contentsPlaceholder "
             . "/M ($date) /Reason $reason >>");
 
@@ -296,6 +308,15 @@ final class PdfSigner
         return [$pdf, $byteRange];
     }
 
+    /**
+     * Umí knihovna vložit signing-certificate-v2? Bez něj by /SubFilter ETSI.CAdES.detached
+     * nebyl pravdivý, proto zůstává adbe.pkcs7.detached. LibreSSL hlásí verzi 0x20000000.
+     */
+    private static function supportsCades(): bool
+    {
+        return OPENSSL_VERSION_NUMBER >= 0x30000000;
+    }
+
     /** Detached CMS (RFC 5652) v DER. Volitelně PAdES-T timestamp. */
     private function pkcs7Sign(string $data, array $certs, SigningConfig $cfg): string
     {
@@ -313,10 +334,11 @@ final class PdfSigner
 
         // openssl_cms_sign + OPENSSL_ENCODING_DER → moderní CMS (RFC 5652) PŘÍMO v DER
         // (žádné S/MIME parsování). To je struktura, kterou PDF čtečky (Adobe, PDF-XChange)
-        // očekávají pro /SubFilter adbe.pkcs7.detached. Legacy openssl_pkcs7_sign produkoval
+        // očekávají pro oba typy /SubFilter. Legacy openssl_pkcs7_sign produkoval
         // strukturu, kterou Adobe odmítal jako „SigDict /Contents illegal data".
         // DETACHED + BINARY, signed attributes ponechány (bez NOATTR).
-        $flags = OPENSSL_CMS_DETACHED | OPENSSL_CMS_BINARY;
+        $flags = OPENSSL_CMS_DETACHED | OPENSSL_CMS_BINARY
+            | self::CMS_CADES | self::CMS_NOSMIMECAP | self::CMS_NO_SIGNING_TIME;
         $ok = openssl_cms_sign(
             $in, $out, $certs['cert'], $certs['pkey'], [], $flags,
             OPENSSL_ENCODING_DER, $chainFile,
