@@ -141,7 +141,7 @@ final class PdfSigner
         $info = $certPem !== '' ? openssl_x509_parse($certPem) : false;
         $validTo = is_array($info) ? (int) ($info['validTo_time_t'] ?? 0) : 0;
 
-        return $validTo > 0 ? new \DateTimeImmutable(date('Y-m-d H:i:s', $validTo)) : null;
+        return $validTo > 0 ? (new \DateTimeImmutable())->setTimestamp($validTo) : null;
     }
 
     private function certificateCommonName(string $certPem): ?string

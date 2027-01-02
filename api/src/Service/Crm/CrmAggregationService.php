@@ -1221,9 +1221,10 @@ final class CrmAggregationService
         // mají přístup do Elektronických podpisů; profily dodavatele spravuje admin.
         if ($userRole === 'admin' || $userRole === 'accountant') {
             $expirations = $this->signingCertificateExpirations($supplierId, $nowDt, $userId, $userRole === 'admin');
-            $validTo = $this->filterByDismissal(array_keys($expirations), $dismissals, 'signing_certificate_expiry')[0] ?? null;
-            if ($validTo !== null) {
-                $items[] = $this->buildSigningCertificateItem($validTo, $expirations[$validTo], $nowDt);
+            $key = $this->filterByDismissal(array_keys($expirations), $dismissals, 'signing_certificate_expiry')[0] ?? null;
+            if ($key !== null) {
+                $expiration = $expirations[$key];
+                $items[] = $this->buildSigningCertificateItem($expiration['valid_to'], $expiration['name'], $nowDt);
             }
         }
 
@@ -1379,17 +1380,16 @@ final class CrmAggregationService
 
     /**
      * Používané podpisové certifikáty, které už vypršely nebo vyprší do
-     * {@see SIGNING_CERTIFICATE_NOTICE_DAYS} dní: konec platnosti (unix timestamp,
-     * vzestupně) => název profilu.
+     * {@see SIGNING_CERTIFICATE_NOTICE_DAYS} dní, vzestupně podle konce platnosti.
      *
      * Admin vidí profily dodavatele, které může použít zapnutý výstup, přepis u dokladu
      * nebo odesílací e-mailový profil, a osobní profily všech uživatelů (spravuje je);
      * ostatní jen vlastní osobní profil.
      *
-     * Klíčem je platnost, ne ID: nahrání nového certifikátu řádek v signing_credentials
-     * přepíše, takže ID zůstává stejné a režim „historical" by skryl i příští certifikát.
+     * Klíč zahrnuje profil, platnost i otisk certifikátu, protože při výměně certifikátu
+     * ID profilu zůstává stejné a různé certifikáty mohou mít stejnou platnost.
      *
-     * @return array<int,string>
+     * @return array<string,array{valid_to:int,name:string}>
      */
     private function signingCertificateExpirations(
         int $supplierId,
@@ -1412,7 +1412,7 @@ final class CrmAggregationService
                                   AND eo.enabled = 1))"
             : '';
         $stmt = $this->db->pdo()->prepare(
-            "SELECT c.certificate_valid_to, p.name
+            "SELECT c.certificate_valid_to, c.certificate_fingerprint, p.id, p.name
                FROM signing_credentials c
                JOIN signing_profiles p ON p.id = c.profile_id
               WHERE p.supplier_id = ?
@@ -1430,7 +1430,9 @@ final class CrmAggregationService
 
         $expirations = [];
         foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            $expirations[(new \DateTimeImmutable((string) $row['certificate_valid_to']))->getTimestamp()] ??= (string) $row['name'];
+            $validTo = (new \DateTimeImmutable((string) $row['certificate_valid_to']))->getTimestamp();
+            $key = $row['id'] . ':' . $validTo . ':' . ($row['certificate_fingerprint'] ?? '');
+            $expirations[$key] = ['valid_to' => $validTo, 'name' => (string) $row['name']];
         }
 
         return $expirations;
@@ -1464,7 +1466,7 @@ final class CrmAggregationService
      * Vrátí dismissals pro daného user (klíčované item_type).
      * Auto-promaže expirované záznamy day/week.
      *
-     * @return array<string, array{mode:string, dismissed_until:?string, baseline_ids:?array<int>}>
+     * @return array<string, array{mode:string, dismissed_until:?string, baseline_ids:?array<int|string>}>
      */
     private function loadDismissals(int $supplierId, ?int $userId): array
     {
@@ -1493,7 +1495,9 @@ final class CrmAggregationService
             $baseline = null;
             if ($row['baseline_ids'] !== null) {
                 $decoded = json_decode((string) $row['baseline_ids'], true);
-                $baseline = is_array($decoded) ? array_map('intval', $decoded) : null;
+                $baseline = is_array($decoded)
+                    ? array_map($row['item_type'] === 'signing_certificate_expiry' ? 'strval' : 'intval', $decoded)
+                    : null;
             }
             $out[(string) $row['item_type']] = [
                 'mode'            => (string) $row['mode'],
@@ -1510,9 +1514,9 @@ final class CrmAggregationService
      * - forever: → []
      * - historical: vrátí ID, která NEJSOU v baseline (= "nová")
      *
-     * @param list<int> $currentIds
-     * @param array<string, array{mode:string, dismissed_until:?string, baseline_ids:?array<int>}> $dismissals
-     * @return list<int>
+     * @param list<int|string> $currentIds
+     * @param array<string, array{mode:string, dismissed_until:?string, baseline_ids:?array<int|string>}> $dismissals
+     * @return list<int|string>
      */
     private function filterByDismissal(array $currentIds, array $dismissals, string $itemType): array
     {
@@ -1534,7 +1538,7 @@ final class CrmAggregationService
         if ($mode === 'historical') {
             $baseline = $d['baseline_ids'] ?? [];
             $baselineSet = array_flip($baseline);
-            return array_values(array_filter($currentIds, static fn(int $id) => !isset($baselineSet[$id])));
+            return array_values(array_filter($currentIds, static fn(int|string $id) => !isset($baselineSet[$id])));
         }
         return $currentIds;
     }
@@ -1565,7 +1569,7 @@ final class CrmAggregationService
      * Mode 'day' / 'week' → spočítá dismissed_until.
      * Mode 'forever' → dismissed_until = NULL.
      */
-    public function dismissActionItem(int $supplierId, int $userId, string $itemType, string $mode): void
+    public function dismissActionItem(int $supplierId, int $userId, string $itemType, string $mode, ?string $userRole = null): void
     {
         $validTypes = ['overdue_invoices', 'bank_unmatched', 'recurring_due', 'overdue_payables',
             'purchase_drafts', 'tax_deadline', 'kh_deadline', 'shv_deadline', 'churn_risk',
@@ -1587,7 +1591,7 @@ final class CrmAggregationService
 
         $baselineJson = null;
         if ($mode === 'historical') {
-            $ids = $this->snapshotCurrentIds($supplierId, $itemType, $userId);
+            $ids = $this->snapshotCurrentIds($supplierId, $itemType, $userId, $userRole);
             $baselineJson = json_encode($ids, JSON_THROW_ON_ERROR);
         }
 
@@ -1648,9 +1652,9 @@ final class CrmAggregationService
     }
 
     /**
-     * @return list<int>
+     * @return list<int|string>
      */
-    private function snapshotCurrentIds(int $supplierId, string $itemType, ?int $userId = null): array
+    private function snapshotCurrentIds(int $supplierId, string $itemType, ?int $userId = null, ?string $userRole = null): array
     {
         $pdo = $this->db->pdo();
         $today = (new \DateTimeImmutable())->format('Y-m-d');
@@ -1730,7 +1734,9 @@ final class CrmAggregationService
                 $stmt->execute([$supplierId, $today]);
                 break;
             case 'signing_certificate_expiry':
-                return array_keys($this->signingCertificateExpirations($supplierId, new \DateTimeImmutable(), $userId, true));
+                return in_array($userRole, ['admin', 'accountant'], true)
+                    ? array_keys($this->signingCertificateExpirations($supplierId, new \DateTimeImmutable(), $userId, $userRole === 'admin'))
+                    : [];
             case 'tax_deadline':
             case 'kh_deadline':
             case 'shv_deadline':

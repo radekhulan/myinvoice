@@ -33,7 +33,7 @@ final class SigningCertificateActionItemTest extends TestCase
         $this->sqlite->exec('CREATE TABLE signing_profiles (id INTEGER, supplier_id INTEGER, owner_user_id INTEGER, name TEXT,
             is_active INTEGER, deleted_at TEXT)');
         $this->sqlite->exec('CREATE TABLE signing_credentials (profile_id INTEGER, certificate_valid_to TEXT,
-            is_active INTEGER, deleted_at TEXT)');
+            is_active INTEGER, deleted_at TEXT, certificate_fingerprint TEXT)');
         $this->sqlite->exec('CREATE TABLE pdf_signature_output_settings (supplier_id INTEGER, default_profile_id INTEGER,
             enabled INTEGER, `usage` TEXT)');
         $this->sqlite->exec('CREATE TABLE signature_document_overrides (supplier_id INTEGER, admin_profile_id INTEGER)');
@@ -162,9 +162,13 @@ final class SigningCertificateActionItemTest extends TestCase
             'item_type' => 'signing_certificate_expiry',
             'mode' => 'historical',
             'dismissed_until' => null,
-            'baseline_ids' => json_encode([new \DateTimeImmutable('2030-06-20 12:00:00')->getTimestamp()]),
+            'baseline_ids' => json_encode(['1:' . new \DateTimeImmutable('2030-06-20 12:00:00')->getTimestamp() . ':']),
         ]];
         self::assertNull($this->item('admin', self::ADMIN));
+
+        $this->supplierProfile(2, '2030-06-20 12:00:00');
+        self::assertStringContainsString('Profil 2', $this->item('admin', self::ADMIN)['hint']);
+        $this->sqlite->exec('DELETE FROM signing_credentials WHERE profile_id = 2');
 
         // Nový certifikát přepíše tentýž řádek; blížící se konec musí být znovu vidět.
         $this->sqlite->exec("UPDATE signing_credentials SET certificate_valid_to = '2031-06-20 12:00:00'");
@@ -177,9 +181,11 @@ final class SigningCertificateActionItemTest extends TestCase
         $this->supplierProfile(1, '2020-01-02 03:04:05');
 
         $ids = new \ReflectionMethod($this->crm, 'snapshotCurrentIds')
-            ->invoke($this->crm, self::SUPPLIER, 'signing_certificate_expiry', self::ADMIN);
+            ->invoke($this->crm, self::SUPPLIER, 'signing_certificate_expiry', self::ADMIN, 'admin');
 
-        self::assertSame([new \DateTimeImmutable('2020-01-02 03:04:05')->getTimestamp()], $ids);
+        self::assertSame(['1:' . new \DateTimeImmutable('2020-01-02 03:04:05')->getTimestamp() . ':'], $ids);
+        self::assertSame([], new \ReflectionMethod($this->crm, 'snapshotCurrentIds')
+            ->invoke($this->crm, self::SUPPLIER, 'signing_certificate_expiry', self::ACCOUNTANT, 'accountant'));
     }
 
     /** @return array<string,mixed>|null */
@@ -208,7 +214,7 @@ final class SigningCertificateActionItemTest extends TestCase
     ): void {
         $this->sqlite->prepare('INSERT INTO signing_profiles VALUES (?, ?, ?, ?, ?, NULL)')
             ->execute([$id, $supplierId, $owner, 'Profil ' . $id, $profileActive]);
-        $this->sqlite->prepare('INSERT INTO signing_credentials VALUES (?, ?, ?, NULL)')
+        $this->sqlite->prepare('INSERT INTO signing_credentials VALUES (?, ?, ?, NULL, NULL)')
             ->execute([$id, $validTo, $credentialActive]);
     }
 

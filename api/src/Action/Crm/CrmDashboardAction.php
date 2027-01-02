@@ -185,7 +185,7 @@ final class CrmDashboardAction
         $itemType = (string) ($body['item_type'] ?? '');
         $mode = (string) ($body['mode'] ?? '');
         try {
-            $this->crm->dismissActionItem($supplierId, $userId, $itemType, $mode);
+            $this->crm->dismissActionItem($supplierId, $userId, $itemType, $mode, $user['role'] ?? null);
         } catch (\InvalidArgumentException $e) {
             return Json::error($response, 'invalid_input', $e->getMessage(), 400);
         }
